@@ -48,3 +48,6 @@ export type ModuleBoundary =
   | "notifications"
   | "analytics"
   | "administration";
+
+export * from "./database";
+
