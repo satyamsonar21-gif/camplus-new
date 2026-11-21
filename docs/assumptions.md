@@ -1,0 +1,63 @@
+# Campus Plus — Assumptions & Decision Ledger
+
+This ledger records all architectural, product, and institutional decisions for **Campus Plus**. Each entry identifies the decision, its source or reason, and whether product, architecture, or institutional review is required.
+
+---
+
+## 1. Confirmed Project Baseline (Source: PRD & TRD v1.0)
+
+| ID | Topic | Confirmed Decision | Source / Reason | Review Required | Status |
+|---|---|---|---|---|---|
+| **ASM-BASE-01** | Core Architecture | Next.js App Router with TypeScript as a modular monolith. | TRD Section 2, PRD Section 7 | None (Established baseline) | Confirmed |
+| **ASM-BASE-02** | Primary Roles | Five distinct role experiences: Student, Faculty, HOD, Director, Institutional Management. | PRD Section 5 & 7, TRD Section 7 | Product / Institutional (for exact permission matrix) | Confirmed |
+| **ASM-BASE-03** | Attachment Policy | Maximum 3 files per complaint, max 5 MiB (5,242,880 bytes) each. Allowed types: JPEG, PNG, PDF only. Stored in private Supabase storage. | PRD Section 7 (BR-012..015), TRD Section 9 | Architecture (storage bucket naming & TTL) | Confirmed |
+| **ASM-BASE-04** | Closed Complaint Immutability | A closed complaint record is strictly immutable. Recurrence after closure is recorded as a new linked complaint. | PRD Section 7 (BR-018, BR-019), TRD Section 5.3 | Product / Architecture | Confirmed |
+| **ASM-BASE-05** | Production Database Protection | The existing live Supabase PostgreSQL project must be preserved. No blind resets, re-creations, or uncontrolled DDL migrations are permitted. | TRD Section 1, 5, 13 | Architecture / DevOps | Confirmed |
+| **ASM-BASE-06** | Identity Context Enforcement | User-scoped database operations must execute with verified identity context. Raw connection pool reuse must never leak claims. | TRD Section 1, 6 | Architecture | Confirmed |
+| **ASM-BASE-07** | Scope of Phase 1 | Foundation setup only: tooling, linting, type-checking, minimal accessible landing/verification page, safe environment template, and modular structure. | User Request / Phase 1 Boundary | Product / Architecture | Confirmed |
+
+---
+
+## 2. Open Technical Decisions (Source: TRD Section 21)
+
+| ID | Question / Decision | Proposed Direction / Options | Reason / Impact | Owner / Review Required | Status |
+|---|---|---|---|---|---|
+| **OD-TRD-01** | Data Access Architecture | Option A: Raw PostgreSQL with transaction-scoped JWT claims (`SET LOCAL request.jwt.claim.*`).<br>Option B: Supabase PostgREST for user-scoped operations. | Raw PG retains custom transactional flexibility but requires careful claim plumbing. PostgREST enforces JWT/RLS natively. Requires formal ADR and integration evidence before user-scoped database work. | Architecture Review (Backend Architect) | **OPEN** (Deferred to Phase 09B-1) |
+| **OD-TRD-02** | Canonical Source of Role & Department | Determine exact schema and authoritative store for profile, department association, and privileged role grants. | Client-side claims are untrusted. Role onboarding must be server-controlled and audited. | Product & Institutional Admin Review | **OPEN** (Deferred to Phase 09C) |
+| **OD-TRD-03** | Production Connection / Pooler Mode | Determine exact connection string format (Transaction vs. Session pooler on port 6543/5432) for Vercel serverless deployment. | Prevents transaction-local claim leakage across serverless connections. | DevOps & Architecture Review | **OPEN** (Deferred to Phase 09B-2) |
+| **OD-TRD-04** | RLS Policy Matrix & FORCE RLS | Formulate exact table-by-table RLS policies and whether `FORCE ROW LEVEL SECURITY` is applied to table owners. | Ensures zero bypass even by privileged database roles where restricted. | Architecture & Security Review | **OPEN** (Deferred to Phase 09B-1) |
+| **OD-TRD-05** | Canonical Migration Tracking | Determine reconciliation mechanism between repository migration files, custom migration ledger, and Supabase platform history. | TRD states mismatch does not authorize replay. A forward-only additive migration strategy is required. | Architecture & DevOps Review | **OPEN** (Deferred to Phase 09B-1) |
+| **OD-TRD-06** | Storage Bucket Conventions & Signed URL TTL | Finalize private bucket naming (e.g., `complaint-attachments`), path hashing structure, and signed URL expiration duration. | Prevents object URL guessing and unauthorized access. | Architecture & Security Review | **OPEN** (Deferred to Phase 09B-3) |
+| **OD-TRD-07** | Notification Provider & Durable Delivery | Select notification delivery provider (Email/In-App) and transactional outbox strategy. | Notifications must survive request failure without being authoritative complaint record. | Architecture Review | **OPEN** (Deferred to Later Phase) |
+| **OD-TRD-08** | SLA Calendar & Escalation Engine | Structure of institutional working-hours calendar, holiday schedule, and background escalation checks. | Escalation thresholds must not be hardcoded in application logic. | Institutional & Architecture Review | **OPEN** (Deferred to Later Phase) |
+| **OD-TRD-09** | Audit Retention, Privacy & Backup Objectives | Define RPO, RTO, legal hold, data retention, and export requirements. | Required for compliance and operational governance. | Institutional Governance Review | **OPEN** (Deferred to Phase 09E) |
+
+---
+
+## 3. Open Product & Institutional Policy Decisions (Source: PRD Section 18)
+
+| ID | Decision Item | Context | Impacted Stakeholder | Status |
+|---|---|---|---|---|
+| **OD-PRD-01** | Final complaint categories & subcategories | Needs formal institutional taxonomy for campus grievances. | Institutional Management / HODs | **OPEN** |
+| **OD-PRD-02** | Authority to set or override complaint priority | Can students self-select priority or does system/handler assign it? | Institutional Management | **OPEN** |
+| **OD-PRD-03** | Exact state transition matrix & reopening rules | Permitted lifecycle transitions and whether closed complaints can be reopened. | Product Owner + Authorities | **OPEN** |
+| **OD-PRD-04** | SLA durations, business hours, and pause rules | Resolution targets per category/priority; clock pause on "Awaiting Information". | Institutional Management | **OPEN** |
+| **OD-PRD-05** | Escalation thresholds, levels, and recipients | Auto-escalation trigger conditions and recipient hierarchy. | Director / Institutional Management | **OPEN** |
+| **OD-PRD-06** | Provisioning/approval authority for privileged roles | Process to approve Faculty, HOD, Director, and Management accounts. | Institutional IT / Management | **OPEN** |
+| **OD-PRD-07** | Confidential, sensitive, and anonymous complaint policies | Handling of sensitive allegations and whistleblower safeguards. | Institutional Policy Owner | **OPEN** |
+| **OD-PRD-08** | Notification channels, templates, and user preferences | In-app vs. email notifications and student communication policies. | Project Owner / IT | **OPEN** |
+| **OD-PRD-09** | Retention, archival, deletion, and export policies | Legal retention period for resolved student complaints. | Institutional Policy Owner | **OPEN** |
+| **OD-PRD-10** | Student reopening request eligibility and time window | Permitted time window for students to dispute a resolution. | Institutional Management | **OPEN** |
+| **OD-PRD-11** | Reporting access & minimum aggregation thresholds | Anonymization threshold (k-anonymity) to prevent inferring identity in analytics. | Director / Institutional Management | **OPEN** |
+| **OD-PRD-12** | Production support, incident response, and backup ownership | Institutional IT roles for database maintenance and incident response. | Institutional IT / Project Owner | **OPEN** |
+
+---
+
+## 4. Phase 1 Engineering Assumptions
+
+| ID | Decision | Reason | Review Required | Status |
+|---|---|---|---|---|
+| **ASM-ENG-01** | Package Manager: npm | Standard Node.js package manager with deterministic `package-lock.json`. Compatible with Node v24 runtime. | Architecture | Confirmed |
+| **ASM-ENG-02** | No Supabase SDKs in Phase 1 | Per user instructions, Supabase SDKs and DB connectivity must not be added in Phase 1 just to make setup appear connected. Deferred to Phase 09B-1 / 09B-2. | Architecture | Confirmed |
+| **ASM-ENG-03** | No PGlite in Phase 1 | Repository did not contain PGlite. PGlite must not be used as a production fallback; unit tests in Phase 1 use pure in-memory deterministic TypeScript assertions. | Architecture | Confirmed |
+| **ASM-ENG-04** | Minimal Accessible Landing Page | The initial route (`/`) serves as a verifiable setup status view confirming application boots cleanly, without simulating mock auth or false database status. | Product | Confirmed |
