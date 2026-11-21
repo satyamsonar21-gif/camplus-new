@@ -102,3 +102,30 @@ Phase 1 verification executes the following quality commands in sequence:
   - *Mitigation*: Use explicit placeholder strings (`your-project-ref`, `placeholder-key-do-not-use-in-prod`) and enforce server-only isolation.
 - **Risk 3: Unresolved Institutional Policies**: Guessing SLA values, escalation levels, or category lists.
   - *Mitigation*: Record all open decisions explicitly in `docs/assumptions.md` as open items (OD-PRD-01 to OD-PRD-12, OD-TRD-01 to OD-TRD-09).
+
+---
+
+## 7. Phase 09B-1: Database Access and Authorization Architecture Review
+
+### 7.1 Scope & Objective
+Phase 09B-1 performs an evidence-based technical review of the database access and authorization architecture grounded in PRD v1.0 and TRD v1.0 Section 6 and Section 21.
+
+Key constraints respected:
+- **No Live Database Alteration**: No live Supabase connection, schema alteration, migration execution, data seeding, or reset was attempted. The existing live database remains untouched.
+- **No App Feature Construction**: No user authentication, UI screens, or complaint workflows were built.
+- **No PGlite Production Fallback**: Strict enforcement of fail-fast behavior in production per TRD Section 1, 12, 16, and TC-09.
+
+### 7.2 Deliverables Created & Modified
+1. **`docs/adr/ADR-001-data-access-and-identity-propagation.md`**:
+   - Comprehensive evidence-based ADR evaluating Option A (Raw PostgreSQL with transaction-scoped JWT context) vs. Option B (Supabase PostgREST with RPC functions).
+   - Formulates recommended direction (Option B) while classifying the decision as **CONDITIONALLY OPEN** pending live database schema reconciliation.
+   - Lists exact missing evidence required before final binding decision in Phase 09B-2.
+2. **`src/shared/types/database.ts`**:
+   - Type definitions for Supabase JWT claims, verified server-side identity context, transaction-local GUC parameters, and database access modes.
+3. **`src/shared/config/env.ts`**:
+   - Implemented `assertProductionDatabaseConfig()` to enforce TRD Section 1, 12, and TC-09 fail-fast validation in production without leaking secrets.
+4. **`tests/foundation.test.ts`**:
+   - Added deterministic unit tests verifying TC-09 fail-fast rules, rejection of placeholder configuration, rejection of in-memory/PGlite fallback in production, and safe validation.
+5. **Documentation Updates**:
+   - Updated `docs/plan.md`, `docs/assumptions.md`, and `docs/traceability.md`.
+

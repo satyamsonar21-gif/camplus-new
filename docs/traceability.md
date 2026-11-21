@@ -75,8 +75,10 @@ All functional requirements below remain the authoritative product requirements 
 - **FR-035**: Recurring-issue pattern analysis.
 - **BR-023**: Scoped metric calculations.
 
-### G. Database & Infrastructure Architecture (Deferred to Phase 09B-1 / 09B-2)
-- **OD-TRD-01 ADR**: Architectural evaluation and decision between raw PostgreSQL with JWT context vs. Supabase PostgREST.
-- **Database Reconciliation**: Read-only comparison of existing live Supabase schema against repository migrations.
-- **Row-Level Security (RLS)**: Implementation and integration testing of table-level RLS policies and `auth.uid()` claim propagation.
-- **TC-01..12**: Full end-to-end acceptance test execution in staging/production-like environments.
+### G. Database & Infrastructure Architecture Status
+- **OD-TRD-01 ADR (Phase 09B-1)**: **COMPLETED** (`ADR-001`). Evaluated Option A (Raw PG + `SET LOCAL`) vs. Option B (PostgREST + RPC functions). Status: **CONDITIONALLY OPEN** pending live schema reconciliation.
+- **TC-09 Fail-Fast Guard (Phase 09B-1)**: **COMPLETED**. Implemented `assertProductionDatabaseConfig()` in `src/shared/config/env.ts` and verified by 5 unit tests in `tests/foundation.test.ts`. Strictly prohibits ephemeral PGlite/in-memory fallback in production.
+- **Database Reconciliation (Deferred to Phase 09B-2)**: Read-only comparison of existing live Supabase schema against repository migrations.
+- **Row-Level Security (RLS) Verification (Deferred to Phase 09B-2)**: Implementation and integration testing of table-level RLS policies and `auth.uid()` claim propagation against staging Supabase instance.
+- **TC-01..08, TC-10..12 (Deferred to Phases 09C, 09D, 09E)**: Full end-to-end acceptance test execution in staging/production-like environments.
+
