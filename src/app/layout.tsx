@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Campus Plus — Environment Foundation",
-  description: "Campus Complaint and Grievance Resolution System (Phase 1 Baseline)",
+  title: "Campus Plus — Campus Complaint & Grievance Resolution System",
+  description:
+    "Role-scoped institutional complaint management, SLA tracking, and governance portal.",
 };
 
 export default function RootLayout({
@@ -13,7 +14,12 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <a href="#main-content" className="skip-to-content">
+          Skip to main content
+        </a>
+        {children}
+      </body>
     </html>
   );
 }

@@ -1,0 +1,546 @@
+import fs from "node:fs";
+import path from "node:path";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { NextRequest } from "next/server";
+import { describe, it, expect, vi } from "vitest";
+import { ApplicationError } from "@/shared/application";
+import { DomainError, type CampusRole } from "@/shared/domain";
+import type { VerifiedIdentityContext } from "@/modules/identity";
+import {
+  redactComplaintDetailForRole,
+  type RawComplaintDetailRecord,
+} from "@/modules/complaints";
+import {
+  ListActiveReferenceTaxonomyUseCase,
+  ListAssignableHandlersUseCase,
+  type AdministrationRepositoryPort,
+} from "@/modules/administration";
+import {
+  resolveRoleGuard,
+  requireRoleAccess,
+  type RequestContainerType,
+} from "@/app/(roles)/_lib/role-guard";
+import {
+  ComplaintDetailWorkspace,
+  type AllowedTransitionView,
+  type ComplaintTaxonomyView,
+} from "@/modules/complaints/presentation";
+import { AnalyticsDashboardPanel } from "@/modules/analytics/presentation";
+
+const redirectMock = vi.fn((url: string) => {
+  const err = new Error(`NEXT_REDIRECT:${url}`);
+  throw err;
+});
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", () => ({
+  redirect: (url: string) => redirectMock(url),
+  useRouter: () => ({
+    replace: vi.fn(),
+    refresh: vi.fn(),
+    push: vi.fn(),
+  }),
+  usePathname: () => "/student",
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+}));
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...props
+  }: {
+    href: string;
+    children: React.ReactNode;
+  }) => React.createElement("a", { href, ...props }, children),
+}));
+
+function makeActor(
+  role: CampusRole,
+  accountStatus: VerifiedIdentityContext["accountStatus"] = "active",
+  departmentId: string | null = "11111111-1111-4111-8111-111111111111"
+): VerifiedIdentityContext {
+  return {
+    userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    email: `${role.toLowerCase().replace(/\s+/g, ".")}@campus.edu`,
+    fullName: `Test ${role}`,
+    accountStatus,
+    role,
+    activeRoles: [role],
+    departmentId,
+  };
+}
+
+const SAMPLE_TAXONOMY: ComplaintTaxonomyView = {
+  departments: [
+    {
+      id: "11111111-1111-4111-8111-111111111111",
+      code: "CSE",
+      name: "Computer Science",
+    },
+    {
+      id: "22222222-2222-4222-8222-222222222222",
+      code: "HOSTEL",
+      name: "Hostel Administration",
+    },
+  ],
+  categories: [
+    {
+      id: "33333333-3333-4333-8333-333333333333",
+      code: "INFRA",
+      name: "Infrastructure",
+      defaultDepartmentId: "11111111-1111-4111-8111-111111111111",
+      isSensitiveDefault: false,
+    },
+  ],
+  priorities: [
+    {
+      priorityCode: "Medium",
+      displayLabel: "Medium",
+      studentSelectable: true,
+      isDefault: true,
+    },
+    {
+      priorityCode: "High",
+      displayLabel: "High",
+      studentSelectable: false,
+      isDefault: false,
+    },
+  ],
+};
+
+function makeRawComplaint(
+  status: RawComplaintDetailRecord["status"]
+): RawComplaintDetailRecord {
+  return {
+    id: "44444444-4444-4444-8444-444444444444",
+    trackingRef: "CMP-2026-PHASE4TEST",
+    creatorId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    departmentId: "11111111-1111-4111-8111-111111111111",
+    categoryId: "33333333-3333-4333-8333-333333333333",
+    title: "Broken HVAC in Main Lab",
+    description: "Air conditioning unit has leaked water near lab benches.",
+    status,
+    priority: "High",
+    sensitivityLevel: "standard",
+    currentAssigneeId: "55555555-5555-4555-8555-555555555555",
+    recurrenceOfComplaintId: null,
+    slaDueAt: "2026-12-02T17:00:00.000Z",
+    slaPausedAt: null,
+    escalationLevel: 1,
+    resolutionSummary:
+      status === "Closed" || status === "Resolved"
+        ? "Replaced faulty compressor valve and tested cooling."
+        : null,
+    resolvedAt:
+      status === "Closed" || status === "Resolved"
+        ? "2026-11-28T10:00:00.000Z"
+        : null,
+    closedAt: status === "Closed" ? "2026-11-29T10:00:00.000Z" : null,
+    version: 3,
+    createdAt: "2026-11-25T09:00:00.000Z",
+    updatedAt: "2026-11-29T10:00:00.000Z",
+    auditHistory: [
+      {
+        id: 1,
+        actionType: "STATUS_CHANGED",
+        fromStatus: "Submitted",
+        toStatus: "In progress",
+        isInternal: false,
+        publicSummary: "Technician dispatched for inspection.",
+        actorRoleSnapshot: "Faculty",
+        actorId: "55555555-5555-4555-8555-555555555555",
+        metadata: { internalTicket: "INT-999" },
+        correlationId: "corr-1",
+        createdAt: "2026-11-26T10:00:00.000Z",
+      },
+      {
+        id: 2,
+        actionType: "INTERNAL_ESCALATION_NOTE",
+        fromStatus: "In progress",
+        toStatus: "In progress",
+        isInternal: true,
+        publicSummary: "CONFIDENTIAL_INTERNAL_MEMO_DO_NOT_SHOW_STUDENT",
+        actorRoleSnapshot: "HOD",
+        actorId: "66666666-6666-4666-8666-666666666666",
+        metadata: { auditFlag: "SECRET_META" },
+        correlationId: "corr-2",
+        createdAt: "2026-11-27T10:00:00.000Z",
+      },
+    ],
+    clarifications: [
+      {
+        id: "77777777-7777-4777-8777-777777777771",
+        messageType: "request",
+        visibility: "complainant_and_handlers",
+        body: "Which bay number in the lab is leaking?",
+        authorId: "55555555-5555-4555-8555-555555555555",
+        authorRoleSnapshot: "Faculty",
+        createdAt: "2026-11-26T11:00:00.000Z",
+      },
+      {
+        id: "77777777-7777-4777-8777-777777777772",
+        messageType: "handler_note",
+        visibility: "handlers_only",
+        body: "INTERNAL_HANDLERS_ONLY_NOTE_BUDGET_CONCERN",
+        authorId: "66666666-6666-4666-8666-666666666666",
+        authorRoleSnapshot: "HOD",
+        createdAt: "2026-11-26T12:00:00.000Z",
+      },
+    ],
+    attachments: [
+      {
+        id: "88888888-8888-4888-8888-888888888888",
+        originalFilename: "leak-photo.jpg",
+        mimeType: "image/jpeg",
+        byteSize: 20480,
+        verifiedAt: "2026-11-25T09:05:00.000Z",
+      },
+    ],
+  };
+}
+
+describe("Phase 4 — Server-Side Role Guarding & Redirection", () => {
+  it("redirects unauthenticated callers to /login", async () => {
+    const mockContainerFactory = async () =>
+      ({
+        resolveCallerIdentity: async () => {
+          throw new ApplicationError(
+            "UNAUTHENTICATED",
+            "Authentication required",
+            401
+          );
+        },
+      }) as unknown as RequestContainerType;
+
+    const result = await resolveRoleGuard("Student", mockContainerFactory);
+    expect(result).toEqual({ authorized: false, redirectTo: "/login" });
+
+    redirectMock.mockClear();
+    await expect(
+      requireRoleAccess("Student", mockContainerFactory)
+    ).rejects.toThrow("NEXT_REDIRECT:/login");
+    expect(redirectMock).toHaveBeenCalledWith("/login");
+  });
+
+  it("redirects pending_approval / suspended / deactivated users to /pending-approval", async () => {
+    const mockContainerFactory = async () =>
+      ({
+        resolveCallerIdentity: async () => {
+          throw new DomainError(
+            "FORBIDDEN",
+            "Account is pending approval or inactive."
+          );
+        },
+      }) as unknown as RequestContainerType;
+
+    const result = await resolveRoleGuard("HOD", mockContainerFactory);
+    expect(result).toEqual({
+      authorized: false,
+      redirectTo: "/pending-approval",
+    });
+
+    redirectMock.mockClear();
+    await expect(
+      requireRoleAccess("HOD", mockContainerFactory)
+    ).rejects.toThrow("NEXT_REDIRECT:/pending-approval");
+  });
+
+  it("redirects cross-role callers strictly to their own authorized portal", async () => {
+    const cases: Array<[CampusRole, CampusRole, string]> = [
+      ["Student", "Director", "/student"],
+      ["Faculty", "HOD", "/faculty"],
+      ["HOD", "Institutional Management", "/hod"],
+      ["Director", "Student", "/director"],
+      ["Institutional Management", "Faculty", "/management"],
+    ];
+
+    for (const [actualRole, requestedRole, expectedPath] of cases) {
+      const result = await resolveRoleGuard(requestedRole, async () =>
+        ({
+          resolveCallerIdentity: async () => makeActor(actualRole),
+        }) as unknown as RequestContainerType
+      );
+      expect(result).toEqual({ authorized: false, redirectTo: expectedPath });
+    }
+  });
+
+  it("authorizes matching active role callers without redirection", async () => {
+    const actor = makeActor("Director", "active", null);
+    const result = await resolveRoleGuard("Director", async () =>
+      ({
+        resolveCallerIdentity: async () => actor,
+      }) as unknown as RequestContainerType
+    );
+    expect(result.authorized).toBe(true);
+    if (result.authorized) {
+      expect(result.actor.role).toBe("Director");
+    }
+  });
+});
+
+describe("Phase 4 — Closed Complaint Immutability & Student Redaction in UI", () => {
+  const sampleTransitions: readonly AllowedTransitionView[] = [
+    {
+      fromStatus: "In progress",
+      toStatus: "Resolved",
+      allowedRole: "Faculty",
+      requiresReason: false,
+      requiresAssignee: false,
+      requiresTargetDepartment: false,
+      requiresResolutionSummary: true,
+      disputeWindowHours: null,
+      isActive: true,
+    },
+    {
+      fromStatus: "Resolved",
+      toStatus: "In progress",
+      allowedRole: "Student",
+      requiresReason: true,
+      requiresAssignee: false,
+      requiresTargetDepartment: false,
+      requiresResolutionSummary: false,
+      disputeWindowHours: 72,
+      isActive: true,
+    },
+  ];
+
+  it("disables all mutation forms and renders Report Recurrence on Closed complaint for Student", () => {
+    const closedDto = redactComplaintDetailForRole(
+      makeRawComplaint("Closed"),
+      "Student"
+    );
+
+    const html = renderToStaticMarkup(
+      React.createElement(ComplaintDetailWorkspace, {
+        role: "Student",
+        backHref: "/student/complaints",
+        initialDetail: closedDto,
+        taxonomy: SAMPLE_TAXONOMY,
+        allowedTransitions: sampleTransitions,
+      })
+    );
+
+    expect(html).toContain("Closed complaint — read-only record");
+    expect(html).toContain("Report Recurrence");
+    expect(html).toContain(
+      "/student/submit?recurrenceOf=44444444-4444-4444-8444-444444444444&amp;ref=CMP-2026-PHASE4TEST"
+    );
+    expect(html).not.toContain('type="file"');
+    expect(html).not.toContain("Send Response");
+    expect(html).not.toContain("Workflow Actions");
+  });
+
+  it("never leaks internal notes, internal timeline events, or SLA telemetry in Student detail UI (TC-08)", () => {
+    const activeDto = redactComplaintDetailForRole(
+      makeRawComplaint("In progress"),
+      "Student"
+    );
+
+    const studentHtml = renderToStaticMarkup(
+      React.createElement(ComplaintDetailWorkspace, {
+        role: "Student",
+        backHref: "/student/complaints",
+        initialDetail: activeDto,
+        taxonomy: SAMPLE_TAXONOMY,
+        allowedTransitions: [],
+      })
+    );
+
+    expect(studentHtml).toContain("Technician dispatched for inspection.");
+    expect(studentHtml).toContain("Which bay number in the lab is leaking?");
+    expect(studentHtml).not.toContain(
+      "CONFIDENTIAL_INTERNAL_MEMO_DO_NOT_SHOW_STUDENT"
+    );
+    expect(studentHtml).not.toContain("INTERNAL_HANDLERS_ONLY_NOTE_BUDGET_CONCERN");
+    expect(studentHtml).not.toContain("SLA Target");
+    expect(studentHtml).not.toContain("Escalation Level");
+    expect(studentHtml).not.toContain("Handlers only");
+
+    // Verify Faculty DOES receive internal telemetry and internal notes
+    const facultyDto = redactComplaintDetailForRole(
+      makeRawComplaint("In progress"),
+      "Faculty"
+    );
+    const facultyHtml = renderToStaticMarkup(
+      React.createElement(ComplaintDetailWorkspace, {
+        role: "Faculty",
+        backHref: "/faculty",
+        initialDetail: facultyDto,
+        taxonomy: SAMPLE_TAXONOMY,
+        allowedTransitions: sampleTransitions,
+      })
+    );
+    expect(facultyHtml).toContain("INTERNAL_HANDLERS_ONLY_NOTE_BUDGET_CONCERN");
+    expect(facultyHtml).toContain("SLA Target");
+    expect(facultyHtml).toContain("Mark as Resolved");
+  });
+
+  it("renders k-anonymity suppression labels accurately in AnalyticsDashboardPanel", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(AnalyticsDashboardPanel, {
+        summary: {
+          totalVisibleCount: null,
+          openCount: 12,
+          escalatedCount: null,
+          resolvedCount: 8,
+          closedCount: 5,
+          categoryBreakdown: [
+            {
+              key: "INFRA",
+              label: "Infrastructure",
+              count: null,
+              suppressed: true,
+            },
+          ],
+          kAnonymityThresholdApplied: 5,
+        },
+        heading: "Department Analytics",
+        subtitle: "Test summary",
+        canExport: true,
+      })
+    );
+
+    expect(html).toContain("Suppressed (&lt; 5)");
+    expect(html).toContain("Export CSV");
+    expect(html).toContain("Export JSON");
+  });
+});
+
+describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use Cases", () => {
+  const adminRepoMock: AdministrationRepositoryPort = {
+    upsertDepartment: async () => ({
+      id: "1",
+      code: "CSE",
+      name: "CSE",
+      isActive: true,
+    }),
+    upsertCategory: async () => ({
+      id: "1",
+      code: "C",
+      name: "C",
+      isActive: true,
+    }),
+    listAllReferenceData: async () => ({
+      departments: [],
+      categories: [],
+      priorityPolicies: [],
+      workflowPolicies: [],
+      slaPolicies: [],
+      businessHours: [],
+      holidays: [],
+      escalationPolicies: [],
+      analyticsPolicies: [],
+      retentionPolicies: [],
+    }),
+    upsertPolicyConfiguration: async () => ({}),
+    provisionUserRole: async () => ({
+      userId: "1",
+      roleCode: "Faculty",
+      departmentId: "1",
+      grantedAt: "2026-11-29T00:00:00Z",
+    }),
+    listRoleGovernanceDirectory: async () => ({
+      profiles: [],
+      activeAssignments: [],
+      provisioningRequests: [],
+    }),
+    updateAccountStatusAndRevokeSessions: async () => ({
+      userId: "1",
+      accountStatus: "suspended",
+    }),
+    listAdminAuditLogs: async () => ({
+      items: [],
+      page: 1,
+      pageSize: 20,
+      totalCount: 0,
+    }),
+    recordAuditInspection: async () => undefined,
+    listActiveTaxonomy: async () => SAMPLE_TAXONOMY,
+    listAssignableHandlers: async (deptFilter) => [
+      {
+        userId: "55555555-5555-4555-8555-555555555555",
+        fullName: "Dr. Lab Coordinator",
+        role: "Faculty",
+        departmentId: deptFilter ?? "11111111-1111-4111-8111-111111111111",
+      },
+    ],
+  };
+
+  it("enforces department isolation on ListAssignableHandlersUseCase", async () => {
+    const useCase = new ListAssignableHandlersUseCase(adminRepoMock);
+
+    await expect(useCase.execute(makeActor("Student"))).rejects.toThrow(
+      "Only HOD, Director, or Institutional Management"
+    );
+    await expect(useCase.execute(makeActor("Faculty"))).rejects.toThrow(
+      "Only HOD, Director, or Institutional Management"
+    );
+
+    const hod = makeActor(
+      "HOD",
+      "active",
+      "11111111-1111-4111-8111-111111111111"
+    );
+    await expect(
+      useCase.execute(hod, "22222222-2222-4222-8222-222222222222")
+    ).rejects.toThrow("HOD cannot enumerate handlers outside their department");
+
+    const scopedHandlers = await useCase.execute(hod, null);
+    expect(scopedHandlers).toHaveLength(1);
+    expect(scopedHandlers[0]?.fullName).toBe("Dr. Lab Coordinator");
+    expect(scopedHandlers[0]).not.toHaveProperty("email");
+  });
+
+  it("returns active taxonomy for active verified actors", async () => {
+    const useCase = new ListActiveReferenceTaxonomyUseCase(adminRepoMock);
+    const taxonomy = await useCase.execute(makeActor("Student"));
+    expect(taxonomy.departments).toHaveLength(2);
+    expect(taxonomy.priorities.some((p) => p.studentSelectable)).toBe(true);
+  });
+
+  it("enforces NextRequest compatibility cleanly", () => {
+    const req = new NextRequest("http://localhost:3000/api/reference-data/active");
+    expect(req.nextUrl.pathname).toBe("/api/reference-data/active");
+  });
+});
+
+describe("Phase 4 — Presentation Boundary Integrity Scan", () => {
+  it("verifies ZERO @supabase/*, infrastructure, or server-only imports across presentation files", () => {
+    const roots = [
+      path.resolve(process.cwd(), "src/app"),
+      path.resolve(process.cwd(), "src/presentation"),
+      path.resolve(process.cwd(), "src/modules/identity/presentation"),
+      path.resolve(process.cwd(), "src/modules/complaints/presentation"),
+      path.resolve(process.cwd(), "src/modules/analytics/presentation"),
+      path.resolve(process.cwd(), "src/modules/notifications/presentation"),
+      path.resolve(process.cwd(), "src/modules/administration/presentation"),
+    ];
+
+    const files: string[] = [];
+    function walk(dir: string) {
+      if (!fs.existsSync(dir)) return;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+        } else if (/\.(ts|tsx)$/.test(entry.name)) {
+          files.push(full);
+        }
+      }
+    }
+    for (const root of roots) walk(root);
+
+    expect(files.length).toBeGreaterThan(20);
+
+    for (const filePath of files) {
+      const content = fs.readFileSync(filePath, "utf8");
+      expect(content).not.toMatch(/from\s+["']@supabase\//);
+      expect(content).not.toMatch(/from\s+["']server-only["']/);
+      expect(content).not.toMatch(/\/infrastructure(\/index)?["']/);
+      expect(content).not.toContain("createServiceRoleClient");
+    }
+  });
+});

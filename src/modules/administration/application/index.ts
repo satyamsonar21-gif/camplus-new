@@ -69,6 +69,34 @@ export interface RoleGovernanceDirectoryDto {
   readonly provisioningRequests: readonly Record<string, unknown>[];
 }
 
+export interface ActiveTaxonomyDto {
+  readonly departments: readonly {
+    readonly id: string;
+    readonly code: string;
+    readonly name: string;
+  }[];
+  readonly categories: readonly {
+    readonly id: string;
+    readonly code: string;
+    readonly name: string;
+    readonly defaultDepartmentId: string | null;
+    readonly isSensitiveDefault: boolean;
+  }[];
+  readonly priorities: readonly {
+    readonly priorityCode: string;
+    readonly displayLabel: string;
+    readonly studentSelectable: boolean;
+    readonly isDefault: boolean;
+  }[];
+}
+
+export interface AssignableHandlerDto {
+  readonly userId: string;
+  readonly fullName: string;
+  readonly role: CampusRole;
+  readonly departmentId: string | null;
+}
+
 export type PolicyConfigInput = z.infer<typeof upsertPolicyConfigSchema>;
 
 export interface AdministrationRepositoryPort {
@@ -119,6 +147,10 @@ export interface AdministrationRepositoryPort {
     actorUserId: string;
     actorRole: CampusRole;
   }): Promise<void>;
+  listActiveTaxonomy(): Promise<ActiveTaxonomyDto>;
+  listAssignableHandlers(
+    departmentIdFilter: string | null
+  ): Promise<readonly AssignableHandlerDto[]>;
 }
 
 export const upsertDepartmentSchema = z.object({
@@ -363,5 +395,79 @@ export class InspectAdminAuditLogsUseCase {
       actorRole: actor.role,
     });
     return this.adminRepo.listAdminAuditLogs(pagination);
+  }
+}
+
+export class ListActiveReferenceTaxonomyUseCase {
+  constructor(private readonly adminRepo: AdministrationRepositoryPort) {}
+
+  async execute(actor: VerifiedIdentityContext): Promise<ActiveTaxonomyDto> {
+    if (actor.accountStatus !== "active") {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Account must be active to access institutional taxonomy.",
+        403
+      );
+    }
+    return this.adminRepo.listActiveTaxonomy();
+  }
+}
+
+export class ListAssignableHandlersUseCase {
+  constructor(private readonly adminRepo: AdministrationRepositoryPort) {}
+
+  async execute(
+    actor: VerifiedIdentityContext,
+    requestedDepartmentId?: string | null
+  ): Promise<readonly AssignableHandlerDto[]> {
+    if (
+      actor.role !== "HOD" &&
+      actor.role !== "Director" &&
+      actor.role !== "Institutional Management"
+    ) {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Only HOD, Director, or Institutional Management can list assignable complaint handlers.",
+        403
+      );
+    }
+
+    let effectiveDepartmentId = requestedDepartmentId ?? null;
+    if (actor.role === "HOD") {
+      if (!actor.departmentId) {
+        throw new ApplicationError(
+          "FORBIDDEN",
+          "HOD account must belong to a department.",
+          403
+        );
+      }
+      if (effectiveDepartmentId && effectiveDepartmentId !== actor.departmentId) {
+        throw new ApplicationError(
+          "FORBIDDEN",
+          "HOD cannot enumerate handlers outside their department.",
+          403
+        );
+      }
+      effectiveDepartmentId = actor.departmentId;
+    }
+
+    return this.adminRepo.listAssignableHandlers(effectiveDepartmentId);
+  }
+}
+
+export class ListActorWorkflowTransitionsUseCase {
+  constructor(private readonly policyLookup: ReferencePolicyLookupPort) {}
+
+  async execute(
+    actor: VerifiedIdentityContext
+  ): Promise<readonly WorkflowTransitionPolicyDto[]> {
+    if (actor.accountStatus !== "active") {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Account must be active to query workflow transition policies.",
+        403
+      );
+    }
+    return this.policyLookup.getAllowedWorkflowTransitions(actor.role);
   }
 }

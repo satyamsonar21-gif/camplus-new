@@ -1,1 +1,17 @@
-export const COMPLAINTS_PRESENTATION_STATUS = "phase_1_stub" as const;
+export {
+  ComplaintQueueView,
+  type ComplaintQueueViewProps,
+} from "./ComplaintQueueView";
+export {
+  ComplaintSubmissionForm,
+  type ComplaintSubmissionFormProps,
+} from "./ComplaintSubmissionForm";
+export {
+  ComplaintDetailWorkspace,
+  type ComplaintDetailWorkspaceProps,
+} from "./ComplaintDetailWorkspace";
+export type {
+  AllowedTransitionView,
+  AssignableHandlerView,
+  ComplaintTaxonomyView,
+} from "./types";

@@ -1,0 +1,111 @@
+import Link from "next/link";
+import { KpiCard } from "@/presentation";
+import { requireRoleAccess } from "../_lib/role-guard";
+
+export const dynamic = "force-dynamic";
+
+export default async function ManagementDashboardPage() {
+  const { actor, container } = await requireRoleAccess(
+    "Institutional Management"
+  );
+
+  const [snapshot, directory, analytics] = await Promise.all([
+    container.manageReferenceDataUseCase.list(actor),
+    container.manageRoleGovernanceUseCase.listDirectory(actor),
+    container.getScopedAnalyticsSummaryUseCase.execute(actor),
+  ]);
+
+  const pendingCount = directory.provisioningRequests.filter(
+    (req) => req.status === "pending"
+  ).length;
+  const supLabel = `Suppressed (< ${analytics.kAnonymityThresholdApplied})`;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          Institutional Governance Overview
+        </h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Configure database-driven institutional policies, provision approved
+          staff roles, inspect admin audit logs, and review anonymized reports.
+        </p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          label="Active Departments"
+          value={snapshot.departments.length}
+        />
+        <KpiCard
+          label="Complaint Categories"
+          value={snapshot.categories.length}
+        />
+        <KpiCard
+          label="Pending Role Requests"
+          value={pendingCount}
+          tone={pendingCount > 0 ? "warning" : "default"}
+        />
+        <KpiCard
+          label="Aggregated Cases"
+          value={analytics.totalVisibleCount ?? supLabel}
+          subtitle={`Privacy k = ${analytics.kAnonymityThresholdApplied}`}
+        />
+      </div>
+
+      <section className="grid gap-4 sm:grid-cols-2">
+        <Link
+          href="/management/reference-data"
+          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors hover:border-sky-300"
+        >
+          <h2 className="text-base font-semibold text-slate-900">
+            Reference Data &amp; Policies
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Manage departments, categories, SLA durations, business hours,
+            holidays, escalation thresholds, and k-anonymity thresholds.
+          </p>
+        </Link>
+
+        <Link
+          href="/management/roles"
+          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors hover:border-sky-300"
+        >
+          <h2 className="text-base font-semibold text-slate-900">
+            Role Provisioning &amp; Governance
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Approve Faculty, HOD, and Director role assignments and suspend or
+            revoke compromised accounts.
+          </p>
+        </Link>
+
+        <Link
+          href="/management/reports"
+          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors hover:border-sky-300"
+        >
+          <h2 className="text-base font-semibold text-slate-900">
+            Aggregate Analytics Reports
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Inspect institution-wide k-anonymized complaint cohorts and export
+            CSV/JSON reports.
+          </p>
+        </Link>
+
+        <Link
+          href="/management/audit-logs"
+          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors hover:border-sky-300"
+        >
+          <h2 className="text-base font-semibold text-slate-900">
+            Administrative Audit Trail
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Review immutable administrative change records and audit log access
+            events (FR-036).
+          </p>
+        </Link>
+      </section>
+    </div>
+  );
+}

@@ -29,7 +29,10 @@ export {
   ResolveVerifiedIdentityUseCase,
   CompleteOAuthCallbackUseCase,
   SignOutUseCase,
+  SignInWithPasswordUseCase,
+  InitiateGoogleOAuthUseCase,
   oauthCallbackQuerySchema,
+  passwordSignInSchema,
 } from "./application";
 export type {
   IdentityRepositoryPort,

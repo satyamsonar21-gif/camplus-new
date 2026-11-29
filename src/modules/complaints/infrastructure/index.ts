@@ -169,7 +169,7 @@ export class SupabaseComplaintRepository implements ComplaintRepositoryPort {
     if (cErr) throw mapSupabaseError(cErr);
     if (!c) return null;
 
-    const [auditRes, clarRes, fwdRes] = await Promise.all([
+    const [auditRes, clarRes, fwdRes, attRes] = await Promise.all([
       this.supabase
         .from("complaint_audit_history")
         .select("*")
@@ -184,11 +184,18 @@ export class SupabaseComplaintRepository implements ComplaintRepositoryPort {
         .from("complaint_forwards")
         .select("from_department_id, to_department_id")
         .eq("complaint_id", complaintId),
+      this.supabase
+        .from("complaint_attachments")
+        .select("id, original_filename, declared_mime_type, byte_size, verified_at")
+        .eq("complaint_id", complaintId)
+        .eq("upload_status", "verified")
+        .order("created_at", { ascending: true }),
     ]);
 
     if (auditRes.error) throw mapSupabaseError(auditRes.error);
     if (clarRes.error) throw mapSupabaseError(clarRes.error);
     if (fwdRes.error) throw mapSupabaseError(fwdRes.error);
+    if (attRes.error) throw mapSupabaseError(attRes.error);
 
     const auditHistory: RawAuditEventRecord[] = (auditRes.data ?? []).map(
       (a) => ({
@@ -249,6 +256,13 @@ export class SupabaseComplaintRepository implements ComplaintRepositoryPort {
         updatedAt: c.updated_at,
         auditHistory,
         clarifications,
+        attachments: (attRes.data ?? []).map((att) => ({
+          id: att.id,
+          originalFilename: att.original_filename,
+          mimeType: att.declared_mime_type,
+          byteSize: att.byte_size,
+          verifiedAt: att.verified_at,
+        })),
       },
       forwardedDepartmentIds: [...forwardedDepartmentIds],
     };

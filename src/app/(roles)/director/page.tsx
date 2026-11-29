@@ -1,0 +1,56 @@
+import { KpiCard } from "@/presentation";
+import { ComplaintQueueView } from "@/modules/complaints/presentation";
+import { requireRoleAccess } from "../_lib/role-guard";
+
+export const dynamic = "force-dynamic";
+
+export default async function DirectorDashboardPage() {
+  const { actor, container } = await requireRoleAccess("Director");
+  const [summary, initialData, taxonomy] = await Promise.all([
+    container.getScopedAnalyticsSummaryUseCase.execute(actor),
+    container.listComplaintsUseCase.execute(
+      actor,
+      {},
+      { page: 1, pageSize: 20 }
+    ),
+    container.listActiveReferenceTaxonomyUseCase.execute(actor),
+  ]);
+
+  const supLabel = `Suppressed (< ${summary.kAnonymityThresholdApplied})`;
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          label="Institution Total"
+          value={summary.totalVisibleCount ?? supLabel}
+        />
+        <KpiCard
+          label="Open Cases"
+          value={summary.openCount ?? supLabel}
+          tone="accent"
+        />
+        <KpiCard
+          label="Escalated Cases"
+          value={summary.escalatedCount ?? supLabel}
+          tone="danger"
+        />
+        <KpiCard
+          label="Closed Cases"
+          value={summary.closedCount ?? supLabel}
+        />
+      </div>
+
+      <ComplaintQueueView
+        heading="Director Oversight & Escalated Queue"
+        description="Institution-wide supervisory review, escalation resolution, cross-department assignment, and case closure."
+        detailBasePath="/director/complaints"
+        initialData={initialData}
+        taxonomy={taxonomy}
+        showDepartmentFilter={true}
+        emptyTitle="No complaints in institution view"
+        emptyDescription="Institution-wide cases and escalations will appear here."
+      />
+    </div>
+  );
+}

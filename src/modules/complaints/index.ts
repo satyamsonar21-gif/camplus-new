@@ -33,6 +33,7 @@ export type {
   RedactedClarificationDto,
   RawComplaintDetailRecord,
   RedactedComplaintDetailDto,
+  RedactedAttachmentMetaDto,
 } from "./domain";
 export {
   SubmitComplaintUseCase,

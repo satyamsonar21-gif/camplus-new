@@ -294,6 +294,14 @@ export interface RedactedClarificationDto {
   readonly createdAt: string;
 }
 
+export interface RedactedAttachmentMetaDto {
+  readonly id: string;
+  readonly originalFilename: string;
+  readonly mimeType: string;
+  readonly byteSize: number;
+  readonly verifiedAt: string | null;
+}
+
 export interface RawComplaintDetailRecord {
   readonly id: string;
   readonly trackingRef: string;
@@ -318,6 +326,7 @@ export interface RawComplaintDetailRecord {
   readonly updatedAt: string;
   readonly auditHistory: readonly RawAuditEventRecord[];
   readonly clarifications: readonly RawClarificationRecord[];
+  readonly attachments?: readonly RedactedAttachmentMetaDto[];
 }
 
 export interface RedactedComplaintDetailDto {
@@ -338,6 +347,7 @@ export interface RedactedComplaintDetailDto {
   readonly updatedAt: string;
   readonly timeline: readonly RedactedTimelineEventDto[];
   readonly clarifications: readonly RedactedClarificationDto[];
+  readonly attachments?: readonly RedactedAttachmentMetaDto[];
   readonly escalationLevel?: number;
   readonly slaDueAt?: string | null;
   readonly currentAssigneeId?: string | null;
@@ -449,6 +459,9 @@ export function redactComplaintDetailForRole(
     updatedAt: raw.updatedAt,
     timeline: redactTimelineForRole(raw.auditHistory, viewerRole),
     clarifications: redactClarificationsForRole(raw.clarifications, viewerRole),
+    ...(viewerRole !== "Institutional Management" && raw.attachments
+      ? { attachments: raw.attachments }
+      : {}),
   };
 
   if (viewerRole === "Student") {

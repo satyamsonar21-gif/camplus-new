@@ -1,0 +1,51 @@
+import { KpiCard } from "@/presentation";
+import { ComplaintQueueView } from "@/modules/complaints/presentation";
+import { requireRoleAccess } from "../_lib/role-guard";
+
+export const dynamic = "force-dynamic";
+
+export default async function FacultyDashboardPage() {
+  const { actor, container } = await requireRoleAccess("Faculty");
+  const [summary, initialData, taxonomy] = await Promise.all([
+    container.getScopedAnalyticsSummaryUseCase.execute(actor),
+    container.listComplaintsUseCase.execute(
+      actor,
+      {},
+      { page: 1, pageSize: 20 }
+    ),
+    container.listActiveReferenceTaxonomyUseCase.execute(actor),
+  ]);
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          label="Assigned Cases"
+          value={summary.totalVisibleCount ?? 0}
+        />
+        <KpiCard
+          label="Active Workload"
+          value={summary.openCount ?? 0}
+          tone="accent"
+        />
+        <KpiCard
+          label="Escalated"
+          value={summary.escalatedCount ?? 0}
+          tone="danger"
+        />
+        <KpiCard label="Resolved" value={summary.resolvedCount ?? 0} />
+      </div>
+
+      <ComplaintQueueView
+        heading="Assigned Complaint Queue"
+        description="Manage complaints currently assigned to you, request clarifications, record internal notes, or escalate to your HOD."
+        detailBasePath="/faculty/complaints"
+        initialData={initialData}
+        taxonomy={taxonomy}
+        showDepartmentFilter={false}
+        emptyTitle="No complaints currently assigned"
+        emptyDescription="Cases assigned to you by your HOD or Director will appear here."
+      />
+    </div>
+  );
+}

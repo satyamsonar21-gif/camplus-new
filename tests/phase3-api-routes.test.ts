@@ -205,6 +205,12 @@ vi.mock("@/shared/infrastructure/composition", async (importOriginal) => {
       totalCount: 0,
     }),
     recordAuditInspection: async () => undefined,
+    listActiveTaxonomy: async () => ({
+      departments: [],
+      categories: [],
+      priorities: [],
+    }),
+    listAssignableHandlers: async () => [],
   };
 
   const identityRepo = {
@@ -366,6 +372,14 @@ vi.mock("@/shared/infrastructure/composition", async (importOriginal) => {
           provisionedRole:
             mockState.oauthAccountStatus === "active" ? "Student" : null,
         }),
+        signInWithPassword: async () => ({
+          id: "99999999-9999-4999-8999-999999999999",
+          email: "student@rcpit.ac.in",
+          emailVerified: true,
+          displayName: "Student User",
+        }),
+        getGoogleOAuthStartUrl: async (redirectTo: string) =>
+          `https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=${encodeURIComponent(redirectTo)}`,
         signOutCurrentSession: async () => undefined,
       };
       return {

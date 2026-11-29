@@ -17,7 +17,9 @@ import {
 import { assertValidCronSecret } from "../cron-auth";
 import {
   CompleteOAuthCallbackUseCase,
+  InitiateGoogleOAuthUseCase,
   ResolveVerifiedIdentityUseCase,
+  SignInWithPasswordUseCase,
   SignOutUseCase,
 } from "@/modules/identity";
 import {
@@ -26,6 +28,9 @@ import {
 } from "@/modules/identity/infrastructure";
 import {
   InspectAdminAuditLogsUseCase,
+  ListActiveReferenceTaxonomyUseCase,
+  ListActorWorkflowTransitionsUseCase,
+  ListAssignableHandlersUseCase,
   ManageCategoriesUseCase,
   ManageDepartmentsUseCase,
   ManageReferenceDataUseCase,
@@ -184,6 +189,13 @@ export async function createRequestContainer(env: EnvLookup = process.env) {
     provisionUserRoleUseCase: new ProvisionUserRoleUseCase(adminRepo),
     manageRoleGovernanceUseCase: new ManageRoleGovernanceUseCase(adminRepo),
     inspectAdminAuditLogsUseCase: new InspectAdminAuditLogsUseCase(adminRepo),
+    listActiveReferenceTaxonomyUseCase: new ListActiveReferenceTaxonomyUseCase(
+      adminRepo
+    ),
+    listActorWorkflowTransitionsUseCase: new ListActorWorkflowTransitionsUseCase(
+      adminRepo
+    ),
+    listAssignableHandlersUseCase: new ListAssignableHandlersUseCase(adminRepo),
   };
 }
 
@@ -197,6 +209,10 @@ export async function createAuthCallbackContainer(
   return {
     canonicalOrigin,
     completeOAuthCallbackUseCase: new CompleteOAuthCallbackUseCase(
+      onboardingAdapter
+    ),
+    signInWithPasswordUseCase: new SignInWithPasswordUseCase(onboardingAdapter),
+    initiateGoogleOAuthUseCase: new InitiateGoogleOAuthUseCase(
       onboardingAdapter
     ),
     signOutUseCase: new SignOutUseCase(onboardingAdapter),

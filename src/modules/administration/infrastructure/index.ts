@@ -9,8 +9,10 @@ import type { AccountStatus, CampusRole } from "@/shared/domain";
 import { mapSupabaseError, type Database } from "@/shared/infrastructure";
 import { createServiceRoleClient } from "@/shared/infrastructure/supabase/service-role";
 import type {
+  ActiveTaxonomyDto,
   AdminAuditRecordDto,
   AdministrationRepositoryPort,
+  AssignableHandlerDto,
   PolicyConfigInput,
   ReferenceDataSnapshotDto,
   ReferencePolicyLookupPort,
@@ -561,5 +563,114 @@ export class SupabaseAdministrationRepository
       action_type: "AUDIT_LOG_INSPECTED",
       after_snapshot: { viewer_role: input.actorRole },
     });
+  }
+
+  async listActiveTaxonomy(): Promise<ActiveTaxonomyDto> {
+    const [departmentsRes, categoriesRes, prioritiesRes] = await Promise.all([
+      this.supabase
+        .from("departments")
+        .select("id, code, name")
+        .eq("is_active", true)
+        .order("name", { ascending: true }),
+      this.supabase
+        .from("complaint_categories")
+        .select("id, code, name, default_department_id, is_sensitive_default")
+        .eq("is_active", true)
+        .order("name", { ascending: true }),
+      this.supabase
+        .from("priority_policies")
+        .select("priority_code, display_label, student_selectable, is_default")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true }),
+    ]);
+
+    if (departmentsRes.error) throw mapSupabaseError(departmentsRes.error);
+    if (categoriesRes.error) throw mapSupabaseError(categoriesRes.error);
+    if (prioritiesRes.error) throw mapSupabaseError(prioritiesRes.error);
+
+    return {
+      departments: (departmentsRes.data ?? []).map((row) => ({
+        id: row.id,
+        code: row.code,
+        name: row.name,
+      })),
+      categories: (categoriesRes.data ?? []).map((row) => ({
+        id: row.id,
+        code: row.code,
+        name: row.name,
+        defaultDepartmentId: row.default_department_id,
+        isSensitiveDefault: row.is_sensitive_default,
+      })),
+      priorities: (prioritiesRes.data ?? []).map((row) => ({
+        priorityCode: row.priority_code,
+        displayLabel: row.display_label,
+        studentSelectable: row.student_selectable,
+        isDefault: row.is_default,
+      })),
+    };
+  }
+
+  async listAssignableHandlers(
+    departmentIdFilter: string | null
+  ): Promise<readonly AssignableHandlerDto[]> {
+    // Scoped handler lookup restricted to active Faculty/HOD/Director accounts.
+    // RLS on user_role_assignments intentionally limits direct reads for HOD, so
+    // the use case enforces role + department isolation prior to invoking this method.
+    const admin = createServiceRoleClient();
+    const { data: roleRows, error: rolesErr } = await admin
+      .from("roles")
+      .select("id, code")
+      .in("code", ["Faculty", "HOD", "Director"]);
+
+    if (rolesErr) throw mapSupabaseError(rolesErr);
+    const roleMap = new Map<string, CampusRole>();
+    for (const r of roleRows ?? []) {
+      roleMap.set(r.id, r.code);
+    }
+    const handlerRoleIds = Array.from(roleMap.keys());
+    if (handlerRoleIds.length === 0) return [];
+
+    let assignmentQuery = admin
+      .from("user_role_assignments")
+      .select("user_id, role_id, department_id")
+      .is("revoked_at", null)
+      .in("role_id", handlerRoleIds);
+
+    if (departmentIdFilter) {
+      assignmentQuery = assignmentQuery.eq("department_id", departmentIdFilter);
+    }
+
+    const { data: assignments, error: assignErr } = await assignmentQuery;
+    if (assignErr) throw mapSupabaseError(assignErr);
+    if (!assignments || assignments.length === 0) return [];
+
+    const userIds = Array.from(new Set(assignments.map((a) => a.user_id)));
+    const { data: profiles, error: profErr } = await admin
+      .from("user_profiles")
+      .select("id, full_name, account_status")
+      .in("id", userIds)
+      .eq("account_status", "active");
+
+    if (profErr) throw mapSupabaseError(profErr);
+
+    const activeNames = new Map<string, string>();
+    for (const p of profiles ?? []) {
+      activeNames.set(p.id, p.full_name);
+    }
+
+    const handlers: AssignableHandlerDto[] = [];
+    for (const a of assignments) {
+      const fullName = activeNames.get(a.user_id);
+      const roleCode = roleMap.get(a.role_id);
+      if (!fullName || !roleCode) continue;
+      handlers.push({
+        userId: a.user_id,
+        fullName,
+        role: roleCode,
+        departmentId: a.department_id,
+      });
+    }
+
+    return handlers.sort((a, b) => a.fullName.localeCompare(b.fullName));
   }
 }

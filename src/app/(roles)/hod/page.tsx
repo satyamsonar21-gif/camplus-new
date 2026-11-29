@@ -1,0 +1,56 @@
+import { KpiCard } from "@/presentation";
+import { ComplaintQueueView } from "@/modules/complaints/presentation";
+import { requireRoleAccess } from "../_lib/role-guard";
+
+export const dynamic = "force-dynamic";
+
+export default async function HodDashboardPage() {
+  const { actor, container } = await requireRoleAccess("HOD");
+  const [summary, initialData, taxonomy] = await Promise.all([
+    container.getScopedAnalyticsSummaryUseCase.execute(actor),
+    container.listComplaintsUseCase.execute(
+      actor,
+      {},
+      { page: 1, pageSize: 20 }
+    ),
+    container.listActiveReferenceTaxonomyUseCase.execute(actor),
+  ]);
+
+  const supLabel = `Suppressed (< ${summary.kAnonymityThresholdApplied})`;
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          label="Department Cases"
+          value={summary.totalVisibleCount ?? supLabel}
+        />
+        <KpiCard
+          label="Open / In Review"
+          value={summary.openCount ?? supLabel}
+          tone="accent"
+        />
+        <KpiCard
+          label="Escalated"
+          value={summary.escalatedCount ?? supLabel}
+          tone="danger"
+        />
+        <KpiCard
+          label="Resolved"
+          value={summary.resolvedCount ?? supLabel}
+        />
+      </div>
+
+      <ComplaintQueueView
+        heading="Department Complaint Queue"
+        description="Triage department complaints, assign faculty handlers, override priorities, forward across departments, or escalate to Director."
+        detailBasePath="/hod/complaints"
+        initialData={initialData}
+        taxonomy={taxonomy}
+        showDepartmentFilter={true}
+        emptyTitle="No complaints in your department scope"
+        emptyDescription="Department complaints and forwarded cases will appear here."
+      />
+    </div>
+  );
+}

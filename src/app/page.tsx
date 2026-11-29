@@ -1,147 +1,95 @@
-import { getPublicConfig, getEnvironmentPresence } from "@/shared/config/env";
-import { CAMPUS_ROLES, ATTACHMENT_LIMITS } from "@/shared/types";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ApplicationError } from "@/shared/application";
+import { isProductionEnvironment } from "@/shared/config/env";
+import { DomainError } from "@/shared/domain";
+import { createRequestContainer } from "@/shared/infrastructure/composition";
+import { getRoleHomePath } from "@/presentation";
 
-export default function HomePage() {
-  const config = getPublicConfig();
-  const presence = getEnvironmentPresence();
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  let redirectTarget: string | null = null;
+
+  try {
+    const container = await createRequestContainer();
+    const actor = await container.resolveCallerIdentity();
+    redirectTarget = getRoleHomePath(actor.role);
+  } catch (error) {
+    if (error instanceof DomainError && error.code === "FORBIDDEN") {
+      redirectTarget = "/pending-approval";
+    } else if (error instanceof ApplicationError) {
+      if (error.code === "FORBIDDEN") {
+        redirectTarget = "/pending-approval";
+      } else if (error.code !== "UNAUTHENTICATED") {
+        throw error;
+      }
+    } else if (
+      !isProductionEnvironment() &&
+      error instanceof Error &&
+      (error.message.includes("CONFIG_ERROR") ||
+        error.message.includes("Supabase"))
+    ) {
+      // Non-production dev/build without configured Supabase renders institutional entry page
+    } else {
+      throw error;
+    }
+  }
+
+  if (redirectTarget) {
+    redirect(redirectTarget);
+  }
 
   return (
-    <main className="container" id="main-content">
-      <header className="header">
-        <span className="header-badge">Phase 1: Environment Foundation</span>
-        <h1 className="header-title">Campus Plus</h1>
-        <p className="header-subtitle">
-          Campus Complaint &amp; Grievance Resolution System — Development Baseline
-        </p>
-      </header>
+    <main
+      id="main-content"
+      tabIndex={-1}
+      className="flex min-h-screen flex-col items-center justify-center bg-slate-50 px-4 py-12"
+    >
+      <div className="w-full max-w-2xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm sm:p-10">
+        <div className="inline-flex items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-900">
+          <span>Institutional Grievance Portal</span>
+        </div>
 
-      {/* Section 1: Runtime & Environment Verification */}
-      <section className="section-card" aria-labelledby="status-heading">
-        <h2 id="status-heading" className="section-title">
-          Runtime &amp; Foundation Status
-        </h2>
-        <dl className="status-grid">
-          <div className="status-item">
-            <dt>Application Boot</dt>
-            <dd>
-              <span className="status-pill ready">Active</span> — Next.js App Router
+        <h1 className="mt-4 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
+          Campus Plus
+        </h1>
+        <p className="mt-3 text-base text-slate-600">
+          Campus Complaint &amp; Grievance Resolution System with verified
+          role-based workflows, database-governed SLA tracking, confidential
+          case handling, and institutional auditability.
+        </p>
+
+        <dl className="mt-6 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700 sm:grid-cols-3">
+          <div>
+            <dt className="font-semibold text-slate-900">Verified Identity</dt>
+            <dd className="mt-0.5">
+              Institutional SSO and server-provisioned access control.
             </dd>
           </div>
-          <div className="status-item">
-            <dt>Environment</dt>
-            <dd>{config.appEnv}</dd>
+          <div>
+            <dt className="font-semibold text-slate-900">SLA Accountability</dt>
+            <dd className="mt-0.5">
+              Business-hours SLA tracking and structured departmental escalation.
+            </dd>
           </div>
-          <div className="status-item">
-            <dt>Configured Base URL</dt>
-            <dd>{config.appUrl}</dd>
-          </div>
-          <div className="status-item">
-            <dt>Local Configuration</dt>
-            <dd>
-              {presence.hasSupabaseUrlConfigured ? (
-                <span className="status-pill ready">URL Detected</span>
-              ) : (
-                <span className="status-pill open">Placeholder / Template</span>
-              )}
+          <div>
+            <dt className="font-semibold text-slate-900">Audit Integrity</dt>
+            <dd className="mt-0.5">
+              Immutable case audit trail and closed-case protection.
             </dd>
           </div>
         </dl>
-      </section>
 
-      {/* Section 2: Subsystem Status & Deferred Workflows */}
-      <section className="section-card" aria-labelledby="subsystems-heading">
-        <h2 id="subsystems-heading" className="section-title">
-          Subsystem Readiness (Phase Boundaries)
-        </h2>
-        <p style={{ marginBottom: "1rem", color: "var(--color-text-secondary)" }}>
-          In accordance with Phase 1 safety constraints, no live database connections, authentication sessions, or product workflows are simulated.
-        </p>
-        <dl className="status-grid">
-          <div className="status-item">
-            <dt>Project Tooling &amp; Types</dt>
-            <dd>
-              <span className="status-pill ready">Ready</span> (Phase 1)
-            </dd>
-          </div>
-          <div className="status-item">
-            <dt>Database &amp; Migrations</dt>
-            <dd>
-              <span className="status-pill deferred">Deferred to Phase 09B-1/2</span>
-            </dd>
-          </div>
-          <div className="status-item">
-            <dt>Auth &amp; Google OAuth</dt>
-            <dd>
-              <span className="status-pill deferred">Deferred to Phase 09C</span>
-            </dd>
-          </div>
-          <div className="status-item">
-            <dt>Complaint Workflows</dt>
-            <dd>
-              <span className="status-pill deferred">Deferred to Phase 09D</span>
-            </dd>
-          </div>
-          <div className="status-item">
-            <dt>Private Storage Bucket</dt>
-            <dd>
-              <span className="status-pill deferred">Deferred to Phase 09B-3</span>
-            </dd>
-          </div>
-          <div className="status-item">
-            <dt>Role Dashboards</dt>
-            <dd>
-              <span className="status-pill deferred">Deferred to Phase 09D</span>
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      {/* Section 3: Grounded Product Baseline */}
-      <section className="section-card" aria-labelledby="baseline-heading">
-        <h2 id="baseline-heading" className="section-title">
-          Confirmed Baseline Grounding (PRD &amp; TRD v1.0)
-        </h2>
-        <div>
-          <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.5rem" }}>
-            Target Role Experiences (5 Confirmed Roles):
-          </h3>
-          <ul className="role-list" aria-label="Confirmed roles">
-            {CAMPUS_ROLES.map((role) => (
-              <li key={role} className="role-pill">
-                {role}
-              </li>
-            ))}
-          </ul>
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          <Link
+            href="/login"
+            className="inline-flex items-center justify-center rounded-lg bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-sky-800"
+          >
+            Sign in to Campus Plus
+          </Link>
         </div>
-
-        <div style={{ marginTop: "1.25rem" }}>
-          <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.5rem" }}>
-            Confirmed Attachment Policy:
-          </h3>
-          <p style={{ color: "var(--color-text-secondary)", fontSize: "0.9375rem" }}>
-            Up to <strong>{ATTACHMENT_LIMITS.MAX_COUNT} files</strong> per complaint, maximum{" "}
-            <strong>5 MiB</strong> each. Supported formats:{" "}
-            <strong>{ATTACHMENT_LIMITS.ALLOWED_EXTENSIONS.join(", ")}</strong>.
-          </p>
-        </div>
-
-        <div style={{ marginTop: "1.25rem" }}>
-          <h3 style={{ fontSize: "1rem", fontWeight: 600, marginBottom: "0.5rem" }}>
-            Complaint Immutability:
-          </h3>
-          <p style={{ color: "var(--color-text-secondary)", fontSize: "0.9375rem" }}>
-            Closed complaints are strictly immutable. Recurrence is recorded as a new linked complaint.
-          </p>
-        </div>
-
-        <div className="alert-banner" role="region" aria-label="Open decisions notice">
-          <strong>Institutional Open Decisions:</strong> Complaint taxonomy, priority override authority, SLA calendar, escalation thresholds, and migration reconciliation remain open decisions pending stakeholder sign-off (see <code>docs/assumptions.md</code>).
-        </div>
-      </section>
-
-      <footer className="footer">
-        <p>Campus Plus — Department Project • Academic Year 2025–26 • Phase 1 Verified</p>
-      </footer>
+      </div>
     </main>
   );
 }

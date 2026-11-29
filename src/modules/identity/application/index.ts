@@ -30,8 +30,18 @@ export interface OAuthOnboardingPort {
   ensureServerOnboardedProfile(
     user: AuthenticatedAuthUser
   ): Promise<OnboardingOutcome>;
+  signInWithPassword(
+    email: string,
+    password: string
+  ): Promise<AuthenticatedAuthUser>;
+  getGoogleOAuthStartUrl(redirectTo: string): Promise<string>;
   signOutCurrentSession(): Promise<void>;
 }
+
+export const passwordSignInSchema = z.object({
+  email: z.string().trim().email(),
+  password: z.string().min(6).max(256),
+});
 
 export const oauthCallbackQuerySchema = z.object({
   code: z.string().trim().min(1),
@@ -142,5 +152,63 @@ export class SignOutUseCase {
 
   async execute(): Promise<void> {
     await this.oauthPort.signOutCurrentSession();
+  }
+}
+
+export class SignInWithPasswordUseCase {
+  constructor(private readonly oauthPort: OAuthOnboardingPort) {}
+
+  async execute(rawInput: unknown): Promise<{
+    readonly outcome: OnboardingOutcome;
+  }> {
+    const parsed = passwordSignInSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new ApplicationError(
+        "VALIDATION_ERROR",
+        "Please provide a valid institutional email and password.",
+        400
+      );
+    }
+
+    const user = await this.oauthPort.signInWithPassword(
+      parsed.data.email,
+      parsed.data.password
+    );
+
+    const outcome = await this.oauthPort.ensureServerOnboardedProfile(user);
+    if (
+      outcome.accountStatus === "suspended" ||
+      outcome.accountStatus === "deactivated"
+    ) {
+      await this.oauthPort.signOutCurrentSession();
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Your institutional account is suspended or deactivated.",
+        403
+      );
+    }
+
+    return { outcome };
+  }
+}
+
+export class InitiateGoogleOAuthUseCase {
+  constructor(private readonly oauthPort: OAuthOnboardingPort) {}
+
+  async execute(input: {
+    readonly next: string | null;
+    readonly canonicalOrigin: string;
+  }): Promise<{ readonly url: string }> {
+    const safeNext = assertSafeInternalRedirect(
+      input.next,
+      input.canonicalOrigin,
+      "/"
+    );
+    const callbackUrl = new URL("/auth/callback", input.canonicalOrigin);
+    callbackUrl.searchParams.set("next", safeNext);
+    const url = await this.oauthPort.getGoogleOAuthStartUrl(
+      callbackUrl.toString()
+    );
+    return { url };
   }
 }

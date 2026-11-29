@@ -200,6 +200,57 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
     };
   }
 
+  async signInWithPassword(
+    email: string,
+    password: string
+  ): Promise<AuthenticatedAuthUser> {
+    const { data, error } = await this.supabase.auth.signInWithPassword({
+      email: email.toLowerCase(),
+      password,
+    });
+
+    if (error || !data.user || !data.user.email) {
+      throw new ApplicationError(
+        "UNAUTHENTICATED",
+        "Invalid email or password.",
+        401
+      );
+    }
+
+    const rawName = data.user.user_metadata?.full_name;
+    const displayName =
+      typeof rawName === "string" && rawName.trim().length > 0
+        ? rawName.trim().slice(0, 120)
+        : data.user.email.split("@")[0] ?? "Campus User";
+
+    return {
+      id: data.user.id,
+      email: data.user.email.toLowerCase(),
+      emailVerified: Boolean(data.user.email_confirmed_at),
+      displayName,
+    };
+  }
+
+  async getGoogleOAuthStartUrl(redirectTo: string): Promise<string> {
+    const { data, error } = await this.supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo,
+        skipBrowserRedirect: true,
+      },
+    });
+
+    if (error || !data.url) {
+      throw new ApplicationError(
+        "INTERNAL_ERROR",
+        "Google sign-in is not currently available.",
+        500
+      );
+    }
+
+    return data.url;
+  }
+
   async signOutCurrentSession(): Promise<void> {
     await this.supabase.auth.signOut();
   }

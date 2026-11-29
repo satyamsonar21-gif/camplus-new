@@ -24,6 +24,9 @@ export {
   ProvisionUserRoleUseCase,
   ManageRoleGovernanceUseCase,
   InspectAdminAuditLogsUseCase,
+  ListActiveReferenceTaxonomyUseCase,
+  ListActorWorkflowTransitionsUseCase,
+  ListAssignableHandlersUseCase,
   upsertDepartmentSchema,
   upsertCategorySchema,
   upsertPolicyConfigSchema,
@@ -31,6 +34,8 @@ export {
   updateAccountStatusSchema,
 } from "./application";
 export type {
+  ActiveTaxonomyDto,
+  AssignableHandlerDto,
   WorkflowTransitionPolicyDto,
   ReferencePolicyLookupPort,
   AdminAuditRecordDto,

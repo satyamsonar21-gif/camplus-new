@@ -1,0 +1,60 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { AlertBanner, extractSafeApiError } from "@/presentation";
+
+export function PendingApprovalActions() {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  async function handleSignOut() {
+    setBusy(true);
+    setErrorMessage(null);
+    try {
+      const res = await fetch("/api/auth/signout", { method: "POST" });
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null);
+        throw new Error(extractSafeApiError(payload, "Sign-out failed."));
+      }
+      router.replace("/login");
+      router.refresh();
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Unable to complete sign-out."
+      );
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      {errorMessage ? (
+        <AlertBanner
+          variant="error"
+          message={errorMessage}
+          onDismiss={() => setErrorMessage(null)}
+        />
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handleSignOut()}
+          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+        >
+          {busy ? "Signing out..." : "Sign out"}
+        </button>
+        <Link
+          href="/login"
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+        >
+          Back to sign in
+        </Link>
+      </div>
+    </div>
+  );
+}
