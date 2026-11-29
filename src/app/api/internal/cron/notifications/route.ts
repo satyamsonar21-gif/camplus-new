@@ -6,7 +6,13 @@ import {
   withSecurityHeaders,
 } from "../../../_lib/route-utils";
 
-export async function POST(request: NextRequest): Promise<NextResponse> {
+/**
+ * Triggered by Vercel Cron (GET with Authorization: Bearer <CRON_SECRET>)
+ * or external trusted schedulers (POST). Timing-safe verified in createCronWorkerContainer.
+ */
+async function handleNotificationsCron(
+  request: NextRequest
+): Promise<NextResponse> {
   const correlationId = getCorrelationId(request);
   try {
     const workers = createCronWorkerContainer(request.headers);
@@ -18,4 +24,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   } catch (error) {
     return toErrorResponse(error, correlationId);
   }
+}
+
+export async function GET(request: NextRequest): Promise<NextResponse> {
+  return handleNotificationsCron(request);
+}
+
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  return handleNotificationsCron(request);
 }

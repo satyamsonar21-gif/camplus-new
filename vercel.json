@@ -1,0 +1,16 @@
+{
+  "crons": [
+    {
+      "path": "/api/internal/cron/escalations",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/internal/cron/notifications",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/internal/cron/storage-cleanup",
+      "schedule": "0 2 * * *"
+    }
+  ]
+}

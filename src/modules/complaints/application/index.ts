@@ -15,6 +15,7 @@ import {
 } from "@/modules/identity";
 import type { ReferencePolicyLookupPort } from "@/modules/administration";
 import {
+  assertComplaintMutable,
   assertValidRecurrenceLink,
   redactComplaintDetailForRole,
   validateComplaintTransition,
@@ -339,6 +340,24 @@ export class TransitionComplaintStatusUseCase {
       throw new ApplicationError("NOT_FOUND", "Complaint not found.", 404);
     }
 
+    const canAccess = evaluateComplaintReadScope(
+      actor,
+      {
+        creatorId: loaded.raw.creatorId,
+        departmentId: loaded.raw.departmentId,
+        currentAssigneeId: loaded.raw.currentAssigneeId,
+        sensitivityLevel: loaded.raw.sensitivityLevel,
+      },
+      loaded.forwardedDepartmentIds
+    );
+    if (!canAccess) {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "You do not have permission to transition this complaint.",
+        403
+      );
+    }
+
     const policies = await this.policyLookup.getAllowedWorkflowTransitions(
       actor.role
     );
@@ -381,6 +400,31 @@ export class SubmitClarificationUseCase {
     rawInput: unknown
   ): Promise<SubmitClarificationResultDto> {
     const input = submitClarificationSchema.parse(rawInput);
+
+    if (actor.role === "Institutional Management") {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Institutional Management cannot post complaint clarifications or notes.",
+        403
+      );
+    }
+
+    const complaint = await this.complaintRepo.getComplaintScopeSubject(
+      input.complaintId
+    );
+    if (!complaint) {
+      throw new ApplicationError("NOT_FOUND", "Complaint not found.", 404);
+    }
+
+    if (!evaluateComplaintReadScope(actor, complaint)) {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "You do not have permission to participate in this complaint.",
+        403
+      );
+    }
+
+    assertComplaintMutable(complaint.status);
 
     if (
       actor.role === "Student" &&
@@ -431,6 +475,24 @@ export class UpdateComplaintAttributesUseCase {
     );
     if (!loaded) {
       throw new ApplicationError("NOT_FOUND", "Complaint not found.", 404);
+    }
+
+    const canAccess = evaluateComplaintReadScope(
+      actor,
+      {
+        creatorId: loaded.raw.creatorId,
+        departmentId: loaded.raw.departmentId,
+        currentAssigneeId: loaded.raw.currentAssigneeId,
+        sensitivityLevel: loaded.raw.sensitivityLevel,
+      },
+      loaded.forwardedDepartmentIds
+    );
+    if (!canAccess) {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "You do not have permission to transition this complaint.",
+        403
+      );
     }
 
     if (loaded.raw.status === "Closed") {
