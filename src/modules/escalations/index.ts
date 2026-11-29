@@ -3,7 +3,6 @@
  * TRD Section 2.2:
  * - Owns: Escalation rules and events.
  * - Must NOT own: Hardcoded institutional SLA values.
- * Implementation deferred to Phase 09D.
  */
 
 export const ESCALATIONS_MODULE_INFO = {
@@ -12,3 +11,26 @@ export const ESCALATIONS_MODULE_INFO = {
   status: "deferred",
   description: "Escalation rules and policy-driven events",
 } as const;
+
+export type {
+  BusinessHoursRule,
+  HolidayRule,
+  PauseInterval,
+  EscalationThresholdRule,
+} from "./domain";
+export {
+  computeElapsedBusinessMinutes,
+  computeSlaDueAtIso,
+  shouldTriggerEscalation,
+  evaluateEscalationCandidates,
+  assertCanManualEscalate,
+} from "./domain";
+export {
+  ManualEscalateComplaintUseCase,
+  EvaluateSlaAndEscalationsUseCase,
+  manualEscalateSchema,
+} from "./application";
+export type {
+  EscalationEvaluationPort,
+  EscalationRepositoryPort,
+} from "./application";

@@ -3,7 +3,6 @@
  * TRD Section 2.2:
  * - Owns: Create/read/update use cases and lifecycle orchestration.
  * - Must NOT own: Direct UI rendering or provider-specific token parsing.
- * Implementation deferred to Phase 09D.
  */
 
 export const COMPLAINTS_MODULE_INFO = {
@@ -12,3 +11,47 @@ export const COMPLAINTS_MODULE_INFO = {
   status: "deferred",
   description: "Create/read/update use cases and lifecycle orchestration",
 } as const;
+
+export {
+  assertComplaintMutable,
+  isPreClosureDisputeTransition,
+  clearResolutionFieldsForDispute,
+  assertValidRecurrenceLink,
+  validateComplaintTransition,
+  redactTimelineForRole,
+  redactClarificationsForRole,
+  redactComplaintDetailForRole,
+} from "./domain";
+export type {
+  ComplaintResolutionSnapshot,
+  WorkflowTransitionPolicyRule,
+  TransitionValidationInput,
+  TransitionDecision,
+  RawAuditEventRecord,
+  RedactedTimelineEventDto,
+  RawClarificationRecord,
+  RedactedClarificationDto,
+  RawComplaintDetailRecord,
+  RedactedComplaintDetailDto,
+} from "./domain";
+export {
+  SubmitComplaintUseCase,
+  ListComplaintsUseCase,
+  GetComplaintDetailUseCase,
+  TransitionComplaintStatusUseCase,
+  SubmitClarificationUseCase,
+  UpdateComplaintAttributesUseCase,
+  submitComplaintSchema,
+  transitionStatusSchema,
+  submitClarificationSchema,
+  updateComplaintAttributesSchema,
+} from "./application";
+export type {
+  ComplaintSummaryDto,
+  ComplaintListFilters,
+  SubmitComplaintResultDto,
+  TransitionComplaintResultDto,
+  SubmitClarificationResultDto,
+  ComplaintReadScopePort,
+  ComplaintRepositoryPort,
+} from "./application";

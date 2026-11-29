@@ -3,7 +3,6 @@
  * TRD Section 2.2:
  * - Owns: Upload authorization, metadata, signed access.
  * - Must NOT own: Public bucket exposure or trust in file extension alone.
- * Implementation deferred to Phase 09B-3.
  */
 
 export const ATTACHMENTS_MODULE_INFO = {
@@ -12,3 +11,25 @@ export const ATTACHMENTS_MODULE_INFO = {
   status: "deferred",
   description: "Upload authorization, metadata, signed access",
 } as const;
+
+export {
+  detectMimeFromMagicBytes,
+  assertAttachmentMetadataValid,
+  validateUploadedFileBytes,
+  sanitizeDisplayFilename,
+  buildOpaqueStoragePath,
+  assertExtensionMatchesMime,
+  containsDangerousBinaryOrScriptHeader,
+} from "./domain";
+export {
+  CreateAttachmentUploadIntentUseCase,
+  VerifyAndFinalizeAttachmentUseCase,
+  GenerateSignedDownloadUrlUseCase,
+  createUploadIntentSchema,
+} from "./application";
+export type {
+  AttachmentUploadIntentResult,
+  AttachmentMetadataRecord,
+  AttachmentRepositoryPort,
+  AttachmentStoragePort,
+} from "./application";

@@ -1,0 +1,495 @@
+import { z } from "zod";
+import {
+  ApplicationError,
+  type PaginatedResult,
+  type PaginationParams,
+} from "@/shared/application";
+import {
+  COMPLAINT_STATUSES,
+  type ComplaintStatus,
+} from "@/shared/domain";
+import {
+  evaluateComplaintReadScope,
+  type ComplaintScopeSubject,
+  type VerifiedIdentityContext,
+} from "@/modules/identity";
+import type { ReferencePolicyLookupPort } from "@/modules/administration";
+import {
+  assertValidRecurrenceLink,
+  redactComplaintDetailForRole,
+  validateComplaintTransition,
+  type RawComplaintDetailRecord,
+  type RedactedComplaintDetailDto,
+} from "../domain";
+
+export interface ComplaintSummaryDto {
+  readonly id: string;
+  readonly trackingRef: string;
+  readonly title: string;
+  readonly status: ComplaintStatus;
+  readonly priority: string;
+  readonly departmentId: string;
+  readonly categoryId: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ComplaintListFilters {
+  readonly status?: ComplaintStatus;
+  readonly priority?: string;
+  readonly departmentId?: string;
+  readonly categoryId?: string;
+  readonly search?: string;
+}
+
+export interface SubmitComplaintResultDto {
+  readonly id: string;
+  readonly trackingRef: string;
+  readonly status: ComplaintStatus;
+  readonly priority: string;
+  readonly prioritySource: string;
+  readonly version: number;
+  readonly createdAt: string;
+  readonly replayed: boolean;
+}
+
+export interface TransitionComplaintResultDto {
+  readonly id: string;
+  readonly status: ComplaintStatus;
+  readonly version: number;
+  readonly updatedAt: string;
+}
+
+export interface SubmitClarificationResultDto {
+  readonly clarificationId: string;
+  readonly complaintId: string;
+  readonly status: ComplaintStatus;
+  readonly version: number;
+}
+
+export interface ComplaintReadScopePort {
+  canReadComplaint(userId: string, complaintId: string): Promise<boolean>;
+  getComplaintScopeSubject(
+    complaintId: string
+  ): Promise<
+    | (ComplaintScopeSubject & {
+        readonly id: string;
+        readonly status: ComplaintStatus;
+        readonly version: number;
+      })
+    | null
+  >;
+}
+
+export interface ComplaintRepositoryPort extends ComplaintReadScopePort {
+  submitComplaintAtomic(input: {
+    title: string;
+    description: string;
+    categoryId: string;
+    departmentId: string;
+    suggestedPriority: string | null;
+    recurrenceOfComplaintId: string | null;
+    idempotencyKey: string | null;
+    requestPayloadHash: string | null;
+  }): Promise<SubmitComplaintResultDto>;
+  listScopedComplaints(
+    filters: ComplaintListFilters,
+    pagination: PaginationParams
+  ): Promise<PaginatedResult<ComplaintSummaryDto>>;
+  getComplaintDetail(
+    complaintId: string
+  ): Promise<{
+    raw: RawComplaintDetailRecord;
+    forwardedDepartmentIds: readonly string[];
+  } | null>;
+  transitionStatusAtomic(input: {
+    complaintId: string;
+    toStatus: ComplaintStatus;
+    expectedVersion: number;
+    reason: string | null;
+    resolutionSummary: string | null;
+    internalNote: string | null;
+  }): Promise<TransitionComplaintResultDto>;
+  submitClarificationAtomic(input: {
+    complaintId: string;
+    messageType: "request" | "response" | "handler_note";
+    visibility: "complainant_and_handlers" | "handlers_only";
+    body: string;
+    inReplyToId: string | null;
+    expectedVersion: number | null;
+  }): Promise<SubmitClarificationResultDto>;
+  updateAttributesAtomic(input: {
+    complaintId: string;
+    expectedVersion: number;
+    priority?: string;
+    categoryId?: string;
+  }): Promise<{
+    id: string;
+    priority: string;
+    categoryId: string;
+    version: number;
+    updatedAt: string;
+  }>;
+}
+
+export const submitComplaintSchema = z.object({
+  title: z.string().trim().min(5).max(200),
+  description: z.string().trim().min(20).max(5000),
+  categoryId: z.string().uuid(),
+  departmentId: z.string().uuid(),
+  suggestedPriority: z.string().trim().min(1).max(32).nullable().default(null),
+  recurrenceOfComplaintId: z.string().uuid().nullable().default(null),
+  idempotencyKey: z.string().trim().min(8).max(128).nullable().default(null),
+});
+
+export const transitionStatusSchema = z.object({
+  complaintId: z.string().uuid(),
+  toStatus: z.enum(
+    COMPLAINT_STATUSES as unknown as [ComplaintStatus, ...ComplaintStatus[]]
+  ),
+  expectedVersion: z.number().int().positive(),
+  reason: z.string().trim().max(1000).nullable().default(null),
+  resolutionSummary: z.string().trim().max(3000).nullable().default(null),
+  internalNote: z.string().trim().max(3000).nullable().default(null),
+});
+
+export const submitClarificationSchema = z.object({
+  complaintId: z.string().uuid(),
+  messageType: z.enum(["request", "response", "handler_note"]),
+  visibility: z.enum(["complainant_and_handlers", "handlers_only"]),
+  body: z.string().trim().min(1).max(3000),
+  inReplyToId: z.string().uuid().nullable().default(null),
+  expectedVersion: z.number().int().positive().nullable().default(null),
+});
+
+export const updateComplaintAttributesSchema = z
+  .object({
+    complaintId: z.string().uuid(),
+    expectedVersion: z.number().int().positive(),
+    priority: z.string().trim().min(1).max(32).optional(),
+    categoryId: z.string().uuid().optional(),
+  })
+  .refine(
+    (v) => v.priority !== undefined || v.categoryId !== undefined,
+    "At least one allowlisted attribute (priority or categoryId) must be supplied."
+  );
+
+function deterministicPayloadHash(input: Record<string, unknown>): string {
+  const canonical = JSON.stringify(input, Object.keys(input).sort());
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < canonical.length; i++) {
+    const code = canonical.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= code + i;
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+export class SubmitComplaintUseCase {
+  constructor(
+    private readonly complaintRepo: ComplaintRepositoryPort,
+    private readonly policyLookup: ReferencePolicyLookupPort
+  ) {}
+
+  async execute(
+    actor: VerifiedIdentityContext,
+    rawInput: unknown
+  ): Promise<SubmitComplaintResultDto> {
+    if (actor.role !== "Student") {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Only active Students may submit complaints.",
+        403
+      );
+    }
+
+    const input = submitComplaintSchema.parse(rawInput);
+
+    const [catActive, deptActive] = await Promise.all([
+      this.policyLookup.isCategoryActive(input.categoryId),
+      this.policyLookup.isDepartmentActive(input.departmentId),
+    ]);
+
+    if (!catActive) {
+      throw new ApplicationError(
+        "VALIDATION_ERROR",
+        "Selected complaint category is inactive or invalid.",
+        422
+      );
+    }
+    if (!deptActive) {
+      throw new ApplicationError(
+        "VALIDATION_ERROR",
+        "Selected department is inactive or invalid.",
+        422
+      );
+    }
+
+    if (input.recurrenceOfComplaintId) {
+      const parent = await this.complaintRepo.getComplaintScopeSubject(
+        input.recurrenceOfComplaintId
+      );
+      if (!parent) {
+        throw new ApplicationError(
+          "NOT_FOUND",
+          "Referenced closed complaint for recurrence was not found.",
+          404
+        );
+      }
+      assertValidRecurrenceLink({
+        newCreatorId: actor.userId,
+        parentComplaint: {
+          id: parent.id,
+          creatorId: parent.creatorId,
+          status: parent.status,
+        },
+      });
+    }
+
+    const requestPayloadHash = input.idempotencyKey
+      ? deterministicPayloadHash({
+          title: input.title,
+          description: input.description,
+          categoryId: input.categoryId,
+          departmentId: input.departmentId,
+          suggestedPriority: input.suggestedPriority,
+          recurrenceOfComplaintId: input.recurrenceOfComplaintId,
+        })
+      : null;
+
+    return this.complaintRepo.submitComplaintAtomic({
+      title: input.title,
+      description: input.description,
+      categoryId: input.categoryId,
+      departmentId: input.departmentId,
+      suggestedPriority: input.suggestedPriority,
+      recurrenceOfComplaintId: input.recurrenceOfComplaintId,
+      idempotencyKey: input.idempotencyKey,
+      requestPayloadHash,
+    });
+  }
+}
+
+export class ListComplaintsUseCase {
+  constructor(private readonly complaintRepo: ComplaintRepositoryPort) {}
+
+  async execute(
+    _actor: VerifiedIdentityContext,
+    filters: ComplaintListFilters,
+    pagination: PaginationParams
+  ): Promise<PaginatedResult<ComplaintSummaryDto>> {
+    return this.complaintRepo.listScopedComplaints(filters, pagination);
+  }
+}
+
+export class GetComplaintDetailUseCase {
+  constructor(private readonly complaintRepo: ComplaintRepositoryPort) {}
+
+  async execute(
+    actor: VerifiedIdentityContext,
+    complaintId: string
+  ): Promise<RedactedComplaintDetailDto> {
+    const loaded = await this.complaintRepo.getComplaintDetail(complaintId);
+    if (!loaded) {
+      throw new ApplicationError("NOT_FOUND", "Complaint not found.", 404);
+    }
+
+    const canRead = evaluateComplaintReadScope(
+      actor,
+      {
+        creatorId: loaded.raw.creatorId,
+        departmentId: loaded.raw.departmentId,
+        currentAssigneeId: loaded.raw.currentAssigneeId,
+        sensitivityLevel: loaded.raw.sensitivityLevel,
+      },
+      loaded.forwardedDepartmentIds
+    );
+
+    if (!canRead) {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "You do not have permission to view this complaint.",
+        403
+      );
+    }
+
+    return redactComplaintDetailForRole(loaded.raw, actor.role);
+  }
+}
+
+export class TransitionComplaintStatusUseCase {
+  constructor(
+    private readonly complaintRepo: ComplaintRepositoryPort,
+    private readonly policyLookup: ReferencePolicyLookupPort
+  ) {}
+
+  async execute(
+    actor: VerifiedIdentityContext,
+    rawInput: unknown
+  ): Promise<TransitionComplaintResultDto> {
+    const input = transitionStatusSchema.parse(rawInput);
+
+    const loaded = await this.complaintRepo.getComplaintDetail(
+      input.complaintId
+    );
+    if (!loaded) {
+      throw new ApplicationError("NOT_FOUND", "Complaint not found.", 404);
+    }
+
+    const policies = await this.policyLookup.getAllowedWorkflowTransitions(
+      actor.role
+    );
+
+    validateComplaintTransition({
+      fromStatus: loaded.raw.status,
+      toStatus: input.toStatus,
+      actorRole: actor.role,
+      reason: input.reason,
+      resolutionSummary: input.resolutionSummary,
+      resolvedAtIso: loaded.raw.resolvedAt,
+      nowIso: new Date().toISOString(),
+      policies,
+    });
+
+    if (actor.role === "Student" && input.internalNote) {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Students cannot attach internal handler notes.",
+        403
+      );
+    }
+
+    return this.complaintRepo.transitionStatusAtomic({
+      complaintId: input.complaintId,
+      toStatus: input.toStatus,
+      expectedVersion: input.expectedVersion,
+      reason: input.reason,
+      resolutionSummary: input.resolutionSummary,
+      internalNote: input.internalNote,
+    });
+  }
+}
+
+export class SubmitClarificationUseCase {
+  constructor(private readonly complaintRepo: ComplaintRepositoryPort) {}
+
+  async execute(
+    actor: VerifiedIdentityContext,
+    rawInput: unknown
+  ): Promise<SubmitClarificationResultDto> {
+    const input = submitClarificationSchema.parse(rawInput);
+
+    if (
+      actor.role === "Student" &&
+      (input.messageType !== "response" ||
+        input.visibility !== "complainant_and_handlers")
+    ) {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Students may only submit complainant-visible clarification responses.",
+        403
+      );
+    }
+
+    if (
+      input.messageType === "handler_note" &&
+      input.visibility !== "handlers_only"
+    ) {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Handler internal notes must be restricted to handlers_only visibility.",
+        403
+      );
+    }
+
+    return this.complaintRepo.submitClarificationAtomic(input);
+  }
+}
+
+export class UpdateComplaintAttributesUseCase {
+  constructor(
+    private readonly complaintRepo: ComplaintRepositoryPort,
+    private readonly policyLookup: ReferencePolicyLookupPort
+  ) {}
+
+  async execute(actor: VerifiedIdentityContext, rawInput: unknown) {
+    if (actor.role !== "HOD" && actor.role !== "Director") {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Only HOD or Director may update complaint classification or priority.",
+        403
+      );
+    }
+
+    const input = updateComplaintAttributesSchema.parse(rawInput);
+
+    const loaded = await this.complaintRepo.getComplaintDetail(
+      input.complaintId
+    );
+    if (!loaded) {
+      throw new ApplicationError("NOT_FOUND", "Complaint not found.", 404);
+    }
+
+    if (loaded.raw.status === "Closed") {
+      throw new ApplicationError(
+        "CONFLICT",
+        "Closed complaints are immutable and cannot be modified.",
+        409
+      );
+    }
+
+    if (loaded.raw.version !== input.expectedVersion) {
+      throw new ApplicationError(
+        "CONFLICT",
+        "The complaint was updated by another actor; refresh and retry.",
+        409
+      );
+    }
+
+    if (
+      actor.role === "HOD" &&
+      actor.departmentId !== loaded.raw.departmentId
+    ) {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "HOD may only update complaints within their department scope.",
+        403
+      );
+    }
+
+    if (input.categoryId) {
+      const active = await this.policyLookup.isCategoryActive(input.categoryId);
+      if (!active) {
+        throw new ApplicationError(
+          "VALIDATION_ERROR",
+          "Selected category is inactive or invalid.",
+          422
+        );
+      }
+    }
+
+    if (input.priority) {
+      const allowed = await this.policyLookup.canRoleOverridePriority(
+        actor.role,
+        input.priority
+      );
+      if (!allowed) {
+        throw new ApplicationError(
+          "FORBIDDEN",
+          "Active priority policy does not permit overriding to this priority.",
+          403
+        );
+      }
+    }
+
+    return this.complaintRepo.updateAttributesAtomic({
+      complaintId: input.complaintId,
+      expectedVersion: input.expectedVersion,
+      priority: input.priority,
+      categoryId: input.categoryId,
+    });
+  }
+}

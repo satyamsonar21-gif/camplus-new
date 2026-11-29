@@ -1,0 +1,926 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { NextRequest } from "next/server";
+import type { CampusRole, ComplaintStatus } from "@/shared/domain";
+import {
+  ResolveVerifiedIdentityUseCase,
+  CompleteOAuthCallbackUseCase,
+  SignOutUseCase,
+  type VerifiedIdentityContext,
+} from "@/modules/identity";
+import {
+  SubmitComplaintUseCase,
+  ListComplaintsUseCase,
+  GetComplaintDetailUseCase,
+  TransitionComplaintStatusUseCase,
+  UpdateComplaintAttributesUseCase,
+  SubmitClarificationUseCase,
+  type ComplaintRepositoryPort,
+  type RawComplaintDetailRecord,
+} from "@/modules/complaints";
+import {
+  AssignComplaintUseCase,
+  ForwardComplaintUseCase,
+} from "@/modules/assignments";
+import { ManualEscalateComplaintUseCase } from "@/modules/escalations";
+import {
+  CreateAttachmentUploadIntentUseCase,
+  VerifyAndFinalizeAttachmentUseCase,
+  GenerateSignedDownloadUrlUseCase,
+} from "@/modules/attachments";
+import {
+  ListMyNotificationsUseCase,
+  MarkNotificationReadUseCase,
+} from "@/modules/notifications";
+import {
+  GetScopedAnalyticsSummaryUseCase,
+  ExportScopedAnalyticsUseCase,
+} from "@/modules/analytics";
+import {
+  ManageDepartmentsUseCase,
+  ManageCategoriesUseCase,
+  ManageReferenceDataUseCase,
+  ProvisionUserRoleUseCase,
+  ManageRoleGovernanceUseCase,
+  InspectAdminAuditLogsUseCase,
+  type ReferencePolicyLookupPort,
+  type AdministrationRepositoryPort,
+} from "@/modules/administration";
+
+vi.mock("server-only", () => ({}));
+
+const mockState = vi.hoisted(() => ({
+  authUserId: null as string | null,
+  identity: null as VerifiedIdentityContext | null,
+  rawComplaint: null as RawComplaintDetailRecord | null,
+  throwUnexpectedDbError: false,
+  storageBytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
+  deletedPaths: [] as string[],
+  oauthAccountStatus: "active" as "active" | "pending_approval" | "suspended",
+  cronEscalationRuns: 0,
+}));
+
+vi.mock("@/shared/infrastructure/composition", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@/shared/infrastructure/composition")
+    >();
+  const { assertValidCronSecret } = await import(
+    "@/shared/infrastructure/cron-auth"
+  );
+
+  const policyLookup: ReferencePolicyLookupPort = {
+    isCategoryActive: async () => true,
+    isDepartmentActive: async () => true,
+    getMinAnalyticsGroupThreshold: async () => 5,
+    getAllowedWorkflowTransitions: async () => [
+      {
+        fromStatus: "In progress",
+        toStatus: "Resolved",
+        allowedRole: "Faculty",
+        requiresReason: false,
+        requiresAssignee: false,
+        requiresTargetDepartment: false,
+        requiresResolutionSummary: true,
+        disputeWindowHours: null,
+        isActive: true,
+      },
+      {
+        fromStatus: "Resolved",
+        toStatus: "Closed",
+        allowedRole: "Director",
+        requiresReason: false,
+        requiresAssignee: false,
+        requiresTargetDepartment: false,
+        requiresResolutionSummary: false,
+        disputeWindowHours: null,
+        isActive: true,
+      },
+    ],
+    canRoleOverridePriority: async (role) =>
+      role === "HOD" || role === "Director",
+  };
+
+  const complaintRepo: ComplaintRepositoryPort = {
+    canReadComplaint: async () => true,
+    getComplaintScopeSubject: async (id) =>
+      mockState.rawComplaint && mockState.rawComplaint.id === id
+        ? {
+            id: mockState.rawComplaint.id,
+            creatorId: mockState.rawComplaint.creatorId,
+            departmentId: mockState.rawComplaint.departmentId,
+            currentAssigneeId: mockState.rawComplaint.currentAssigneeId,
+            sensitivityLevel: mockState.rawComplaint.sensitivityLevel,
+            status: mockState.rawComplaint.status,
+            version: mockState.rawComplaint.version,
+          }
+        : null,
+    submitComplaintAtomic: async (input) => ({
+      id: "11111111-1111-4111-8111-111111111111",
+      trackingRef: "CMP-2026-ABCDEF1234",
+      status: "Submitted" as ComplaintStatus,
+      priority: input.suggestedPriority ?? "Medium",
+      prioritySource: "system_policy",
+      version: 1,
+      createdAt: "2026-11-29T12:00:00.000Z",
+      replayed: false,
+    }),
+    listScopedComplaints: async () => {
+      if (mockState.throwUnexpectedDbError) {
+        throw new Error(
+          "postgres://postgres:supersecret@db.internal:5432/postgres relation public.complaints error"
+        );
+      }
+      return { items: [], page: 1, pageSize: 20, totalCount: 0 };
+    },
+    getComplaintDetail: async (id) =>
+      mockState.rawComplaint && mockState.rawComplaint.id === id
+        ? { raw: mockState.rawComplaint, forwardedDepartmentIds: [] }
+        : null,
+    transitionStatusAtomic: async (input) => ({
+      id: input.complaintId,
+      status: input.toStatus,
+      version: input.expectedVersion + 1,
+      updatedAt: "2026-11-29T12:05:00.000Z",
+    }),
+    submitClarificationAtomic: async (input) => ({
+      clarificationId: "22222222-2222-4222-8222-222222222222",
+      complaintId: input.complaintId,
+      status: "In progress" as ComplaintStatus,
+      version: (input.expectedVersion ?? 1) + 1,
+    }),
+    updateAttributesAtomic: async (input) => ({
+      id: input.complaintId,
+      priority: input.priority ?? "High",
+      categoryId: input.categoryId ?? "33333333-3333-4333-8333-333333333333",
+      version: input.expectedVersion + 1,
+      updatedAt: "2026-11-29T12:06:00.000Z",
+    }),
+  };
+
+  const adminRepo: AdministrationRepositoryPort = {
+    upsertDepartment: async (i) => ({
+      id: i.id ?? "44444444-4444-4444-8444-444444444444",
+      code: i.code,
+      name: i.name,
+      isActive: i.isActive,
+    }),
+    upsertCategory: async (i) => ({
+      id: i.id ?? "55555555-5555-4555-8555-555555555555",
+      code: i.code,
+      name: i.name,
+      isActive: i.isActive,
+    }),
+    listAllReferenceData: async () => ({
+      departments: [],
+      categories: [],
+      priorityPolicies: [],
+      workflowPolicies: [],
+      slaPolicies: [],
+      businessHours: [],
+      holidays: [],
+      escalationPolicies: [],
+      analyticsPolicies: [],
+      retentionPolicies: [],
+    }),
+    upsertPolicyConfiguration: async (_actorId, i) => ({ ...i }),
+    provisionUserRole: async (i) => ({
+      userId: i.targetUserId,
+      roleCode: i.roleCode,
+      departmentId: i.departmentId,
+      grantedAt: "2026-11-29T12:00:00.000Z",
+    }),
+    listRoleGovernanceDirectory: async () => ({
+      profiles: [],
+      activeAssignments: [],
+      provisioningRequests: [],
+    }),
+    updateAccountStatusAndRevokeSessions: async (i) => ({
+      userId: i.targetUserId,
+      accountStatus: i.accountStatus,
+    }),
+    listAdminAuditLogs: async () => ({
+      items: [],
+      page: 1,
+      pageSize: 20,
+      totalCount: 0,
+    }),
+    recordAuditInspection: async () => undefined,
+  };
+
+  const identityRepo = {
+    findVerifiedIdentityByUserId: async () => mockState.identity,
+  };
+
+  const assignmentRepo = {
+    findTargetHandlerProfile: async () => ({
+      userId: "66666666-6666-4666-8666-666666666666",
+      accountStatus: "active" as const,
+      role: "Faculty" as CampusRole,
+      departmentId: "77777777-7777-4777-8777-777777777777",
+    }),
+    assignComplaintAtomic: async (i: { complaintId: string; targetAssigneeId: string; expectedVersion: number }) => ({
+      id: i.complaintId,
+      status: "Assigned" as ComplaintStatus,
+      currentAssigneeId: i.targetAssigneeId,
+      version: i.expectedVersion + 1,
+      updatedAt: "2026-11-29T12:00:00.000Z",
+    }),
+    forwardComplaintAtomic: async (i: { complaintId: string; toDepartmentId: string; expectedVersion: number }) => ({
+      id: i.complaintId,
+      status: "Forwarded" as ComplaintStatus,
+      departmentId: i.toDepartmentId,
+      version: i.expectedVersion + 1,
+      updatedAt: "2026-11-29T12:00:00.000Z",
+    }),
+  };
+
+  const escalationRepo = {
+    listActiveRules: async () => [],
+    listBusinessHours: async () => [],
+    listActiveHolidays: async () => [],
+    escalateComplaintAtomic: async (i: { complaintId: string; expectedVersion: number }) => ({
+      id: i.complaintId,
+      status: "Escalated" as ComplaintStatus,
+      escalationLevel: 1,
+      version: i.expectedVersion + 1,
+      updatedAt: "2026-11-29T12:00:00.000Z",
+    }),
+  };
+
+  const attachmentRepo = {
+    countActiveOrPendingForComplaint: async () => 0,
+    createPendingAttachmentRecord: async () => undefined,
+    findAttachmentById: async (id: string) => ({
+      id,
+      complaintId: "11111111-1111-4111-8111-111111111111",
+      uploadedBy: mockState.authUserId ?? "stu-1",
+      storageBucket: "complaint-attachments",
+      storagePath: `complaints/11111111-1111-4111-8111-111111111111/${id}`,
+      originalFilename: "evidence.jpg",
+      declaredMimeType: "image/jpeg" as const,
+      byteSize: 1024,
+      uploadStatus: "pending_verification" as const,
+    }),
+    markAttachmentVerified: async () => undefined,
+    markAttachmentRejected: async () => undefined,
+  };
+
+  const storageAdapter = {
+    bucketName: "complaint-attachments",
+    createSignedUploadUrl: async () => "https://storage.local/upload",
+    readHeaderBytesAndSize: async () => ({
+      bytes: mockState.storageBytes,
+      actualByteSize: mockState.storageBytes.length,
+    }),
+    deleteObject: async (p: string) => {
+      mockState.deletedPaths.push(p);
+    },
+    createSignedDownloadUrl: async () => "https://storage.local/download?token=short",
+  };
+
+  const notificationRepo = {
+    listForRecipient: async () => ({ items: [], page: 1, pageSize: 20, totalCount: 0 }),
+    markRead: async () => undefined,
+  };
+
+  const analyticsRepo = {
+    fetchScopedRawSummary: async () => ({
+      totalCount: 3,
+      openCount: 2,
+      escalatedCount: 1,
+      resolvedCount: 0,
+      closedCount: 0,
+      byCategory: [{ key: "c1", label: "Hostel", count: 3 }],
+    }),
+  };
+
+  return {
+    ...actual,
+    createRequestContainer: async () => {
+      const resolveIdentityUseCase = new ResolveVerifiedIdentityUseCase(identityRepo);
+      const summaryUseCase = new GetScopedAnalyticsSummaryUseCase(analyticsRepo, policyLookup);
+      return {
+        resolveCallerIdentity: () =>
+          resolveIdentityUseCase.execute(mockState.authUserId),
+        resolveIdentityUseCase,
+        submitComplaintUseCase: new SubmitComplaintUseCase(complaintRepo, policyLookup),
+        listComplaintsUseCase: new ListComplaintsUseCase(complaintRepo),
+        getComplaintDetailUseCase: new GetComplaintDetailUseCase(complaintRepo),
+        transitionComplaintStatusUseCase: new TransitionComplaintStatusUseCase(
+          complaintRepo,
+          policyLookup
+        ),
+        updateComplaintAttributesUseCase: new UpdateComplaintAttributesUseCase(
+          complaintRepo,
+          policyLookup
+        ),
+        submitClarificationUseCase: new SubmitClarificationUseCase(complaintRepo),
+        assignComplaintUseCase: new AssignComplaintUseCase(assignmentRepo, complaintRepo),
+        forwardComplaintUseCase: new ForwardComplaintUseCase(
+          assignmentRepo,
+          complaintRepo,
+          policyLookup
+        ),
+        manualEscalateComplaintUseCase: new ManualEscalateComplaintUseCase(
+          escalationRepo,
+          complaintRepo,
+          policyLookup
+        ),
+        createAttachmentUploadIntentUseCase: new CreateAttachmentUploadIntentUseCase(
+          attachmentRepo,
+          storageAdapter,
+          complaintRepo
+        ),
+        verifyAndFinalizeAttachmentUseCase: new VerifyAndFinalizeAttachmentUseCase(
+          attachmentRepo,
+          storageAdapter
+        ),
+        generateSignedDownloadUrlUseCase: new GenerateSignedDownloadUrlUseCase(
+          attachmentRepo,
+          storageAdapter,
+          complaintRepo
+        ),
+        listMyNotificationsUseCase: new ListMyNotificationsUseCase(notificationRepo),
+        markNotificationReadUseCase: new MarkNotificationReadUseCase(notificationRepo),
+        getScopedAnalyticsSummaryUseCase: summaryUseCase,
+        exportScopedAnalyticsUseCase: new ExportScopedAnalyticsUseCase(summaryUseCase),
+        manageDepartmentsUseCase: new ManageDepartmentsUseCase(adminRepo),
+        manageCategoriesUseCase: new ManageCategoriesUseCase(adminRepo),
+        manageReferenceDataUseCase: new ManageReferenceDataUseCase(adminRepo),
+        provisionUserRoleUseCase: new ProvisionUserRoleUseCase(adminRepo),
+        manageRoleGovernanceUseCase: new ManageRoleGovernanceUseCase(adminRepo),
+        inspectAdminAuditLogsUseCase: new InspectAdminAuditLogsUseCase(adminRepo),
+      };
+    },
+    createAuthCallbackContainer: async () => {
+      const oauthPort = {
+        exchangeCodeForVerifiedUser: async () => ({
+          id: "99999999-9999-4999-8999-999999999999",
+          email: "student@rcpit.ac.in",
+          emailVerified: true,
+          displayName: "Student User",
+        }),
+        ensureServerOnboardedProfile: async () => ({
+          userId: "99999999-9999-4999-8999-999999999999",
+          accountStatus: mockState.oauthAccountStatus,
+          provisionedRole:
+            mockState.oauthAccountStatus === "active" ? "Student" : null,
+        }),
+        signOutCurrentSession: async () => undefined,
+      };
+      return {
+        canonicalOrigin: "http://localhost:3000",
+        completeOAuthCallbackUseCase: new CompleteOAuthCallbackUseCase(oauthPort),
+        signOutUseCase: new SignOutUseCase(oauthPort),
+      };
+    },
+    createCronWorkerContainer: (headers: Headers) => {
+      assertValidCronSecret(headers, {
+        CRON_SECRET: "super-secure-cron-secret-value-over-24-chars",
+      });
+      return {
+        runAutomatedEscalationSweep: async () => {
+          mockState.cronEscalationRuns += 1;
+          return { scannedCount: 2, escalatedCount: 1 };
+        },
+        runNotificationOutboxBatch: async () => ({
+          polledCount: 3,
+          sentCount: 3,
+          retriedCount: 0,
+          deadLetteredCount: 0,
+        }),
+        runExpiredAttachmentCleanup: async () => ({
+          expiredFoundCount: 1,
+          cleanedCount: 1,
+        }),
+      };
+    },
+  };
+});
+
+import * as complaintsRoute from "@/app/api/complaints/route";
+import * as complaintByIdRoute from "@/app/api/complaints/[id]/route";
+import * as assignmentsRoute from "@/app/api/complaints/[id]/assignments/route";
+import * as escalationsRoute from "@/app/api/complaints/[id]/escalations/route";
+import * as resolveRoute from "@/app/api/complaints/[id]/resolve/route";
+import * as verifyAttachmentRoute from "@/app/api/complaints/[id]/attachments/[attachmentId]/verify/route";
+import * as notificationsRoute from "@/app/api/notifications/route";
+import * as analyticsSummaryRoute from "@/app/api/analytics/summary/route";
+import * as analyticsExportRoute from "@/app/api/analytics/export/route";
+import * as adminRefDataRoute from "@/app/api/admin/reference-data/route";
+import * as adminRoleAssignmentsRoute from "@/app/api/admin/role-assignments/route";
+import * as adminAuditLogsRoute from "@/app/api/admin/audit-logs/route";
+import * as oauthCallbackRoute from "@/app/(auth)/auth/callback/route";
+import * as signoutRoute from "@/app/api/auth/signout/route";
+import * as cronEscalationsRoute from "@/app/api/internal/cron/escalations/route";
+import * as cronNotificationsRoute from "@/app/api/internal/cron/notifications/route";
+import * as cronStorageCleanupRoute from "@/app/api/internal/cron/storage-cleanup/route";
+
+const COMPLAINT_ID = "11111111-1111-4111-8111-111111111111";
+const ATTACHMENT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const STUDENT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const OTHER_STUDENT_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const MGMT_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+
+function makeReq(
+  url: string,
+  init: { method?: string; headers?: Record<string, string>; body?: unknown } = {}
+): NextRequest {
+  return new NextRequest(url, {
+    method: init.method ?? "GET",
+    headers: {
+      ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
+      ...(init.headers ?? {}),
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+  });
+}
+
+beforeEach(() => {
+  mockState.authUserId = null;
+  mockState.identity = null;
+  mockState.throwUnexpectedDbError = false;
+  mockState.storageBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  mockState.deletedPaths = [];
+  mockState.oauthAccountStatus = "active";
+  mockState.cronEscalationRuns = 0;
+  mockState.rawComplaint = {
+    id: COMPLAINT_ID,
+    trackingRef: "CMP-2026-ABCDEF1234",
+    creatorId: STUDENT_ID,
+    departmentId: "77777777-7777-4777-8777-777777777777",
+    categoryId: "55555555-5555-4555-8555-555555555555",
+    title: "Water cooler outage in Block B",
+    description: "Drinking water cooler on floor 2 is non-functional since Monday.",
+    status: "In progress",
+    priority: "High",
+    sensitivityLevel: "standard",
+    currentAssigneeId: "66666666-6666-4666-8666-666666666666",
+    recurrenceOfComplaintId: null,
+    slaDueAt: "2026-12-01T10:00:00.000Z",
+    slaPausedAt: null,
+    escalationLevel: 1,
+    resolutionSummary: null,
+    resolvedAt: null,
+    closedAt: null,
+    version: 2,
+    createdAt: "2026-11-29T06:00:00.000Z",
+    updatedAt: "2026-11-29T08:00:00.000Z",
+    auditHistory: [
+      {
+        id: 1,
+        actionType: "COMPLAINT_SUBMITTED",
+        fromStatus: null,
+        toStatus: "Submitted",
+        isInternal: false,
+        publicSummary: "Complaint submitted.",
+        actorRoleSnapshot: "Student",
+        actorId: STUDENT_ID,
+        metadata: { triageScore: 10 },
+        correlationId: "corr-hidden",
+        createdAt: "2026-11-29T06:00:00.000Z",
+      },
+      {
+        id: 2,
+        actionType: "INTERNAL_NOTE_ADDED",
+        fromStatus: "In progress",
+        toStatus: "In progress",
+        isInternal: true,
+        publicSummary: "SECRET INTERNAL NOTE: Do not expose to student.",
+        actorRoleSnapshot: "Faculty",
+        actorId: "66666666-6666-4666-8666-666666666666",
+        metadata: { internalFlag: true },
+        correlationId: "corr-hidden-2",
+        createdAt: "2026-11-29T07:00:00.000Z",
+      },
+    ],
+    clarifications: [
+      {
+        id: "clar-pub",
+        messageType: "request",
+        visibility: "complainant_and_handlers",
+        body: "Please confirm exact wing.",
+        authorId: "66666666-6666-4666-8666-666666666666",
+        authorRoleSnapshot: "Faculty",
+        createdAt: "2026-11-29T06:30:00.000Z",
+      },
+      {
+        id: "clar-int",
+        messageType: "handler_note",
+        visibility: "handlers_only",
+        body: "INTERNAL HANDLER MEMO: Vendor contract pending.",
+        authorId: "66666666-6666-4666-8666-666666666666",
+        authorRoleSnapshot: "Faculty",
+        createdAt: "2026-11-29T07:30:00.000Z",
+      },
+    ],
+  };
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("Phase 3 — Unauthenticated Fail-Closed (401) & Cache-Control Headers", () => {
+  it("returns 401 and Cache-Control: no-store, private across all protected endpoints", async () => {
+    const idCtx = { params: Promise.resolve({ id: COMPLAINT_ID }) };
+
+    const responses = await Promise.all([
+      complaintsRoute.GET(makeReq("http://localhost:3000/api/complaints")),
+      complaintsRoute.POST(
+        makeReq("http://localhost:3000/api/complaints", {
+          method: "POST",
+          headers: { "idempotency-key": "idem-12345678" },
+          body: {},
+        })
+      ),
+      complaintByIdRoute.GET(
+        makeReq(`http://localhost:3000/api/complaints/${COMPLAINT_ID}`),
+        idCtx
+      ),
+      assignmentsRoute.POST(
+        makeReq(`http://localhost:3000/api/complaints/${COMPLAINT_ID}/assignments`, {
+          method: "POST",
+          body: {},
+        }),
+        idCtx
+      ),
+      escalationsRoute.POST(
+        makeReq(`http://localhost:3000/api/complaints/${COMPLAINT_ID}/escalations`, {
+          method: "POST",
+          body: {},
+        }),
+        idCtx
+      ),
+      resolveRoute.POST(
+        makeReq(`http://localhost:3000/api/complaints/${COMPLAINT_ID}/resolve`, {
+          method: "POST",
+          body: {},
+        }),
+        idCtx
+      ),
+      notificationsRoute.GET(makeReq("http://localhost:3000/api/notifications")),
+      analyticsSummaryRoute.GET(
+        makeReq("http://localhost:3000/api/analytics/summary")
+      ),
+      analyticsExportRoute.GET(
+        makeReq("http://localhost:3000/api/analytics/export")
+      ),
+      adminRefDataRoute.GET(
+        makeReq("http://localhost:3000/api/admin/reference-data")
+      ),
+      adminRoleAssignmentsRoute.POST(
+        makeReq("http://localhost:3000/api/admin/role-assignments", {
+          method: "POST",
+          body: {},
+        })
+      ),
+      adminAuditLogsRoute.GET(
+        makeReq("http://localhost:3000/api/admin/audit-logs")
+      ),
+    ]);
+
+    for (const res of responses) {
+      expect(res.status).toBe(401);
+      expect(res.headers.get("cache-control")).toBe("no-store, private");
+    }
+  });
+
+  it("denies pending_approval or suspended accounts with 403", async () => {
+    mockState.authUserId = STUDENT_ID;
+    mockState.identity = {
+      userId: STUDENT_ID,
+      email: "pending@rcpit.ac.in",
+      fullName: "Pending User",
+      role: "Student",
+      departmentId: null,
+      accountStatus: "pending_approval",
+      activeRoles: ["Student"],
+    };
+
+    const res = await complaintsRoute.GET(
+      makeReq("http://localhost:3000/api/complaints")
+    );
+    expect(res.status).toBe(403);
+    expect(res.headers.get("cache-control")).toBe("no-store, private");
+  });
+});
+
+describe("Phase 3 — Student RBAC, ABAC Scope & DTO Redaction (TC-03, TC-08)", () => {
+  beforeEach(() => {
+    mockState.authUserId = STUDENT_ID;
+    mockState.identity = {
+      userId: STUDENT_ID,
+      email: "student@rcpit.ac.in",
+      fullName: "Test Student",
+      role: "Student",
+      departmentId: null,
+      accountStatus: "active",
+      activeRoles: ["Student"],
+    };
+  });
+
+  it("denies Student access to admin, assignment, escalation, resolve, and export endpoints with 403", async () => {
+    const idCtx = { params: Promise.resolve({ id: COMPLAINT_ID }) };
+
+    const adminPost = await adminRoleAssignmentsRoute.POST(
+      makeReq("http://localhost:3000/api/admin/role-assignments", {
+        method: "POST",
+        body: {
+          targetUserId: OTHER_STUDENT_ID,
+          roleCode: "Director",
+        },
+      })
+    );
+    expect(adminPost.status).toBe(403);
+
+    const refDataPost = await adminRefDataRoute.POST(
+      makeReq("http://localhost:3000/api/admin/reference-data", {
+        method: "POST",
+        body: {
+          entity: "department",
+          data: { code: "HACK", name: "Hacked Dept" },
+        },
+      })
+    );
+    expect(refDataPost.status).toBe(403);
+
+    const auditGet = await adminAuditLogsRoute.GET(
+      makeReq("http://localhost:3000/api/admin/audit-logs")
+    );
+    expect(auditGet.status).toBe(403);
+
+    const assignPost = await assignmentsRoute.POST(
+      makeReq(`http://localhost:3000/api/complaints/${COMPLAINT_ID}/assignments`, {
+        method: "POST",
+        body: {
+          targetAssigneeId: "66666666-6666-4666-8666-666666666666",
+          reason: "Self assign attempt",
+          expectedVersion: 2,
+        },
+      }),
+      idCtx
+    );
+    expect(assignPost.status).toBe(403);
+
+    const escalatePost = await escalationsRoute.POST(
+      makeReq(`http://localhost:3000/api/complaints/${COMPLAINT_ID}/escalations`, {
+        method: "POST",
+        body: {
+          targetRoleCode: "Director",
+          reason: "Escalation attempt",
+          expectedVersion: 2,
+        },
+      }),
+      idCtx
+    );
+    expect(escalatePost.status).toBe(403);
+
+    const resolvePost = await resolveRoute.POST(
+      makeReq(`http://localhost:3000/api/complaints/${COMPLAINT_ID}/resolve`, {
+        method: "POST",
+        body: {
+          expectedVersion: 2,
+          resolutionSummary: "Self resolve attempt",
+        },
+      }),
+      idCtx
+    );
+    expect(resolvePost.status).toBe(403);
+
+    const exportGet = await analyticsExportRoute.GET(
+      makeReq("http://localhost:3000/api/analytics/export")
+    );
+    expect(exportGet.status).toBe(403);
+  });
+
+  it("strips is_internal notes and handlers_only clarifications from GET /api/complaints/[id] for Student (TC-08)", async () => {
+    const res = await complaintByIdRoute.GET(
+      makeReq(`http://localhost:3000/api/complaints/${COMPLAINT_ID}`),
+      { params: Promise.resolve({ id: COMPLAINT_ID }) }
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store, private");
+
+    const bodyText = await res.text();
+    const json = JSON.parse(bodyText);
+
+    expect(json.timeline).toHaveLength(1);
+    expect(json.clarifications).toHaveLength(1);
+    expect(bodyText).not.toContain("SECRET INTERNAL NOTE");
+    expect(bodyText).not.toContain("INTERNAL HANDLER MEMO");
+    expect(bodyText).not.toContain("corr-hidden");
+    expect(json.slaDueAt).toBeUndefined();
+    expect(json.escalationLevel).toBeUndefined();
+  });
+
+  it("blocks Student A from reading Student B's complaint (TC-03)", async () => {
+    mockState.authUserId = OTHER_STUDENT_ID;
+    mockState.identity = {
+      userId: OTHER_STUDENT_ID,
+      email: "other@rcpit.ac.in",
+      fullName: "Other Student",
+      role: "Student",
+      departmentId: null,
+      accountStatus: "active",
+      activeRoles: ["Student"],
+    };
+
+    const res = await complaintByIdRoute.GET(
+      makeReq(`http://localhost:3000/api/complaints/${COMPLAINT_ID}`),
+      { params: Promise.resolve({ id: COMPLAINT_ID }) }
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("requires Idempotency-Key header on POST /api/complaints and commits with 201 when valid", async () => {
+    const missingIdem = await complaintsRoute.POST(
+      makeReq("http://localhost:3000/api/complaints", {
+        method: "POST",
+        body: {
+          title: "Broken projector",
+          description: "Projector in room 204 refuses to turn on before classes.",
+          categoryId: "55555555-5555-4555-8555-555555555555",
+          departmentId: "77777777-7777-4777-8777-777777777777",
+        },
+      })
+    );
+    expect(missingIdem.status).toBe(400);
+
+    const validRes = await complaintsRoute.POST(
+      makeReq("http://localhost:3000/api/complaints", {
+        method: "POST",
+        headers: { "idempotency-key": "submit-unique-key-1234" },
+        body: {
+          title: "Broken projector",
+          description: "Projector in room 204 refuses to turn on before classes.",
+          categoryId: "55555555-5555-4555-8555-555555555555",
+          departmentId: "77777777-7777-4777-8777-777777777777",
+        },
+      })
+    );
+    expect(validRes.status).toBe(201);
+    const created = await validRes.json();
+    expect(created.trackingRef).toBe("CMP-2026-ABCDEF1234");
+  });
+
+  it("rejects spoofed attachment EXE magic bytes with 422 and deletes orphaned storage object", async () => {
+    mockState.storageBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00]); // 'MZ' EXE
+    const res = await verifyAttachmentRoute.POST(
+      makeReq(
+        `http://localhost:3000/api/complaints/${COMPLAINT_ID}/attachments/${ATTACHMENT_ID}/verify`,
+        { method: "POST" }
+      ),
+      {
+        params: Promise.resolve({
+          id: COMPLAINT_ID,
+          attachmentId: ATTACHMENT_ID,
+        }),
+      }
+    );
+    expect(res.status).toBe(422);
+    expect(mockState.deletedPaths).toContain(
+      `complaints/${COMPLAINT_ID}/${ATTACHMENT_ID}`
+    );
+  });
+});
+
+describe("Phase 3 — OAuth Callback Open-Redirect Rejection & Sign-Out", () => {
+  it("rejects external, protocol-relative, backslash, and javascript open-redirect URLs with 400", async () => {
+    for (const evilNext of [
+      "https://evil.example.com/steal",
+      "//evil.example.com",
+      "/\\evil.example.com",
+      "javascript:alert(1)",
+      "/%2f%2fevil.example.com",
+    ]) {
+      const url = `http://localhost:3000/auth/callback?code=valid-oauth-code&next=${encodeURIComponent(evilNext)}`;
+      const res = await oauthCallbackRoute.GET(makeReq(url));
+      expect(res.status, `Expected 400 for ${evilNext}`).toBe(400);
+      expect(res.headers.get("cache-control")).toBe("no-store, private");
+    }
+  });
+
+  it("allows safe internal redirect paths and routes pending_approval users to /pending-approval", async () => {
+    const okRes = await oauthCallbackRoute.GET(
+      makeReq(
+        "http://localhost:3000/auth/callback?code=valid-oauth-code&next=%2Fstudent%2Fcomplaints"
+      )
+    );
+    expect(okRes.status).toBe(307);
+    expect(okRes.headers.get("location")).toBe(
+      "http://localhost:3000/student/complaints"
+    );
+    expect(okRes.headers.get("cache-control")).toBe("no-store, private");
+
+    mockState.oauthAccountStatus = "pending_approval";
+    const pendingRes = await oauthCallbackRoute.GET(
+      makeReq("http://localhost:3000/auth/callback?code=valid-oauth-code&next=%2Fstudent")
+    );
+    expect(pendingRes.status).toBe(307);
+    expect(pendingRes.headers.get("location")).toBe(
+      "http://localhost:3000/pending-approval"
+    );
+  });
+
+  it("clears session on POST /api/auth/signout with Cache-Control: no-store, private", async () => {
+    const res = await signoutRoute.POST(
+      makeReq("http://localhost:3000/api/auth/signout", { method: "POST" })
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store, private");
+  });
+});
+
+describe("Phase 3 — Cron Timing-Safe Authorization, Anti-Self-Elevation & Error Sanitization", () => {
+  it("rejects missing or invalid CRON_SECRET with 401 across all 3 cron routes", async () => {
+    for (const handler of [
+      cronEscalationsRoute.POST,
+      cronNotificationsRoute.POST,
+      cronStorageCleanupRoute.POST,
+    ]) {
+      const missingRes = await handler(
+        makeReq("http://localhost:3000/api/internal/cron/test", { method: "POST" })
+      );
+      expect(missingRes.status).toBe(401);
+      expect(missingRes.headers.get("cache-control")).toBe("no-store, private");
+
+      const wrongRes = await handler(
+        makeReq("http://localhost:3000/api/internal/cron/test", {
+          method: "POST",
+          headers: { authorization: "Bearer wrong-secret-value" },
+        })
+      );
+      expect(wrongRes.status).toBe(401);
+    }
+  });
+
+  it("executes cron workers when valid CRON_SECRET is provided", async () => {
+    const res = await cronEscalationsRoute.POST(
+      makeReq("http://localhost:3000/api/internal/cron/escalations", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer super-secure-cron-secret-value-over-24-chars",
+        },
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store, private");
+    expect(mockState.cronEscalationRuns).toBe(1);
+    const body = await res.json();
+    expect(body).toEqual({ scannedCount: 2, escalatedCount: 1 });
+  });
+
+  it("prevents Institutional Management self-elevation on POST /api/admin/role-assignments", async () => {
+    mockState.authUserId = MGMT_ID;
+    mockState.identity = {
+      userId: MGMT_ID,
+      email: "mgmt@rcpit.ac.in",
+      fullName: "Admin User",
+      role: "Institutional Management",
+      departmentId: null,
+      accountStatus: "active",
+      activeRoles: ["Institutional Management"],
+    };
+
+    const res = await adminRoleAssignmentsRoute.POST(
+      makeReq("http://localhost:3000/api/admin/role-assignments", {
+        method: "POST",
+        body: {
+          targetUserId: MGMT_ID,
+          roleCode: "Director",
+        },
+      })
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it("never leaks stack traces or raw DB error strings on unexpected 500 failures", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mockState.authUserId = STUDENT_ID;
+    mockState.identity = {
+      userId: STUDENT_ID,
+      email: "student@rcpit.ac.in",
+      fullName: "Test Student",
+      role: "Student",
+      departmentId: null,
+      accountStatus: "active",
+      activeRoles: ["Student"],
+    };
+    mockState.throwUnexpectedDbError = true;
+
+    const res = await complaintsRoute.GET(
+      makeReq("http://localhost:3000/api/complaints")
+    );
+    expect(res.status).toBe(500);
+    expect(res.headers.get("cache-control")).toBe("no-store, private");
+    const text = await res.text();
+    expect(text).not.toContain("postgres://");
+    expect(text).not.toContain("supersecret");
+    expect(text).not.toContain("public.complaints");
+    expect(text).not.toContain("Error:");
+    const json = JSON.parse(text);
+    expect(json.error.code).toBe("INTERNAL_ERROR");
+    expect(typeof json.error.correlationId).toBe("string");
+  });
+});

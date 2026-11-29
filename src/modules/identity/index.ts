@@ -3,7 +3,6 @@
  * TRD Section 2.2:
  * - Owns: Session validation, profile lookup, approved role resolution.
  * - Must NOT own: Client-controlled role grants or complaint business rules.
- * Implementation deferred to Phase 09C.
  */
 
 export const IDENTITY_MODULE_INFO = {
@@ -12,3 +11,29 @@ export const IDENTITY_MODULE_INFO = {
   status: "deferred",
   description: "Session validation, profile lookup, approved role resolution",
 } as const;
+
+export type {
+  VerifiedIdentity,
+  VerifiedIdentityContext,
+  ComplaintScopeSubject,
+  RoleEligibilityResult,
+} from "./domain";
+export {
+  evaluateRoleEligibility,
+  isIdentityEligibleForProtectedAccess,
+  assertEligibleIdentity,
+  evaluateComplaintReadScope,
+  assertSafeInternalRedirect,
+} from "./domain";
+export {
+  ResolveVerifiedIdentityUseCase,
+  CompleteOAuthCallbackUseCase,
+  SignOutUseCase,
+  oauthCallbackQuerySchema,
+} from "./application";
+export type {
+  IdentityRepositoryPort,
+  AuthenticatedAuthUser,
+  OnboardingOutcome,
+  OAuthOnboardingPort,
+} from "./application";

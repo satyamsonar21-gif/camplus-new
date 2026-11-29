@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 /* Campus Plus — Global Stylesheet */
 :root {
   --color-bg: #f8fafc;

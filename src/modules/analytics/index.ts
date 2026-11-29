@@ -3,7 +3,6 @@
  * TRD Section 2.2:
  * - Owns: Permission-scoped aggregations and metric definitions.
  * - Must NOT own: Unfiltered access to raw complaint data.
- * Implementation deferred to Phase 09D/09E.
  */
 
 export const ANALYTICS_MODULE_INFO = {
@@ -12,3 +11,22 @@ export const ANALYTICS_MODULE_INFO = {
   status: "deferred",
   description: "Permission-scoped aggregations and metric definitions",
 } as const;
+
+export {
+  applyKAnonymitySuppression,
+  evaluateKAnonymityBucket,
+  suppressSmallBuckets,
+} from "./domain";
+export type {
+  SuppressionResult,
+  AnalyticsBucket,
+  SuppressedAnalyticsBucket,
+} from "./domain";
+export {
+  GetScopedAnalyticsSummaryUseCase,
+  ExportScopedAnalyticsUseCase,
+} from "./application";
+export type {
+  RoleDashboardSummaryDto,
+  AnalyticsRepositoryPort,
+} from "./application";

@@ -3,7 +3,6 @@
  * TRD Section 2.2:
  * - Owns: Event-to-recipient mapping and delivery status.
  * - Must NOT own: Authoritative complaint state.
- * Implementation deferred to Phase 09D.
  */
 
 export const NOTIFICATIONS_MODULE_INFO = {
@@ -12,3 +11,23 @@ export const NOTIFICATIONS_MODULE_INFO = {
   status: "deferred",
   description: "Event-to-recipient mapping and delivery status",
 } as const;
+
+export type {
+  SanitizedNotificationPayload,
+  RawNotificationSource,
+} from "./domain";
+export {
+  buildSanitizedNotificationPayload,
+  stripInternalFieldsFromNotification,
+  assertNotificationSafeText,
+} from "./domain";
+export {
+  ListMyNotificationsUseCase,
+  MarkNotificationReadUseCase,
+  markNotificationReadSchema,
+} from "./application";
+export type {
+  NotificationItemDto,
+  NotificationOutboxPort,
+  NotificationQueryRepositoryPort,
+} from "./application";

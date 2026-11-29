@@ -1,0 +1,217 @@
+/**
+ * Campus Plus — Server-Only Request-Scoped & Worker Composition Root (ADR-001)
+ *
+ * Wires request-scoped @supabase/ssr repositories into application use cases.
+ * Presentation/API route handlers import use-case factories ONLY from this container,
+ * never instantiating Supabase repositories or service-role clients directly.
+ */
+
+import "server-only";
+import {
+  createServerSupabaseClient,
+  getPublicConfig,
+  getStorageConfig,
+  getVerifiedAuthUser,
+  type EnvLookup,
+} from "@/shared/infrastructure";
+import { assertValidCronSecret } from "../cron-auth";
+import {
+  CompleteOAuthCallbackUseCase,
+  ResolveVerifiedIdentityUseCase,
+  SignOutUseCase,
+} from "@/modules/identity";
+import {
+  SupabaseIdentityRepository,
+  SupabaseOAuthOnboardingAdapter,
+} from "@/modules/identity/infrastructure";
+import {
+  InspectAdminAuditLogsUseCase,
+  ManageCategoriesUseCase,
+  ManageDepartmentsUseCase,
+  ManageReferenceDataUseCase,
+  ManageRoleGovernanceUseCase,
+  ProvisionUserRoleUseCase,
+} from "@/modules/administration";
+import { SupabaseAdministrationRepository } from "@/modules/administration/infrastructure";
+import {
+  ListMyNotificationsUseCase,
+  MarkNotificationReadUseCase,
+} from "@/modules/notifications";
+import {
+  runNotificationOutboxBatch,
+  SupabaseNotificationRepository,
+} from "@/modules/notifications/infrastructure";
+import {
+  GetComplaintDetailUseCase,
+  ListComplaintsUseCase,
+  SubmitClarificationUseCase,
+  SubmitComplaintUseCase,
+  TransitionComplaintStatusUseCase,
+  UpdateComplaintAttributesUseCase,
+} from "@/modules/complaints";
+import { SupabaseComplaintRepository } from "@/modules/complaints/infrastructure";
+import {
+  AssignComplaintUseCase,
+  ForwardComplaintUseCase,
+} from "@/modules/assignments";
+import { SupabaseAssignmentRepository } from "@/modules/assignments/infrastructure";
+import {
+  EvaluateSlaAndEscalationsUseCase,
+  ManualEscalateComplaintUseCase,
+} from "@/modules/escalations";
+import {
+  runAutomatedEscalationSweep,
+  SupabaseEscalationRepository,
+} from "@/modules/escalations/infrastructure";
+import {
+  CreateAttachmentUploadIntentUseCase,
+  GenerateSignedDownloadUrlUseCase,
+  VerifyAndFinalizeAttachmentUseCase,
+} from "@/modules/attachments";
+import {
+  runExpiredAttachmentCleanup,
+  SupabaseAttachmentRepository,
+  SupabasePrivateStorageAdapter,
+} from "@/modules/attachments/infrastructure";
+import {
+  ExportScopedAnalyticsUseCase,
+  GetScopedAnalyticsSummaryUseCase,
+} from "@/modules/analytics";
+import { SupabaseAnalyticsRepository } from "@/modules/analytics/infrastructure";
+
+export async function createRequestContainer(env: EnvLookup = process.env) {
+  const supabase = await createServerSupabaseClient(env);
+  const authUser = await getVerifiedAuthUser(env);
+  const storageConfig = getStorageConfig(env);
+
+  const identityRepo = new SupabaseIdentityRepository(supabase);
+  const adminRepo = new SupabaseAdministrationRepository(supabase);
+  const complaintRepo = new SupabaseComplaintRepository(supabase);
+  const assignmentRepo = new SupabaseAssignmentRepository(supabase);
+  const escalationRepo = new SupabaseEscalationRepository(supabase);
+  const attachmentRepo = new SupabaseAttachmentRepository(supabase);
+  const storageAdapter = new SupabasePrivateStorageAdapter(
+    storageConfig.bucketName
+  );
+  const notificationRepo = new SupabaseNotificationRepository(supabase);
+  const analyticsRepo = new SupabaseAnalyticsRepository(supabase);
+
+  const resolveIdentityUseCase = new ResolveVerifiedIdentityUseCase(
+    identityRepo
+  );
+  const summaryUseCase = new GetScopedAnalyticsSummaryUseCase(
+    analyticsRepo,
+    adminRepo
+  );
+
+  return {
+    resolveCallerIdentity: () =>
+      resolveIdentityUseCase.execute(authUser?.id ?? null),
+
+    // Identity
+    resolveIdentityUseCase,
+
+    // Complaints
+    submitComplaintUseCase: new SubmitComplaintUseCase(
+      complaintRepo,
+      adminRepo
+    ),
+    listComplaintsUseCase: new ListComplaintsUseCase(complaintRepo),
+    getComplaintDetailUseCase: new GetComplaintDetailUseCase(complaintRepo),
+    transitionComplaintStatusUseCase: new TransitionComplaintStatusUseCase(
+      complaintRepo,
+      adminRepo
+    ),
+    updateComplaintAttributesUseCase: new UpdateComplaintAttributesUseCase(
+      complaintRepo,
+      adminRepo
+    ),
+    submitClarificationUseCase: new SubmitClarificationUseCase(complaintRepo),
+
+    // Assignments & Forwarding
+    assignComplaintUseCase: new AssignComplaintUseCase(
+      assignmentRepo,
+      complaintRepo
+    ),
+    forwardComplaintUseCase: new ForwardComplaintUseCase(
+      assignmentRepo,
+      complaintRepo,
+      adminRepo
+    ),
+
+    // Escalations
+    manualEscalateComplaintUseCase: new ManualEscalateComplaintUseCase(
+      escalationRepo,
+      complaintRepo,
+      adminRepo
+    ),
+    evaluateSlaAndEscalationsUseCase: new EvaluateSlaAndEscalationsUseCase(
+      escalationRepo
+    ),
+
+    // Attachments
+    createAttachmentUploadIntentUseCase: new CreateAttachmentUploadIntentUseCase(
+      attachmentRepo,
+      storageAdapter,
+      complaintRepo
+    ),
+    verifyAndFinalizeAttachmentUseCase:
+      new VerifyAndFinalizeAttachmentUseCase(attachmentRepo, storageAdapter),
+    generateSignedDownloadUrlUseCase: new GenerateSignedDownloadUrlUseCase(
+      attachmentRepo,
+      storageAdapter,
+      complaintRepo
+    ),
+
+    // Notifications
+    listMyNotificationsUseCase: new ListMyNotificationsUseCase(
+      notificationRepo
+    ),
+    markNotificationReadUseCase: new MarkNotificationReadUseCase(
+      notificationRepo
+    ),
+
+    // Analytics
+    getScopedAnalyticsSummaryUseCase: summaryUseCase,
+    exportScopedAnalyticsUseCase: new ExportScopedAnalyticsUseCase(
+      summaryUseCase
+    ),
+
+    // Administration
+    manageDepartmentsUseCase: new ManageDepartmentsUseCase(adminRepo),
+    manageCategoriesUseCase: new ManageCategoriesUseCase(adminRepo),
+    manageReferenceDataUseCase: new ManageReferenceDataUseCase(adminRepo),
+    provisionUserRoleUseCase: new ProvisionUserRoleUseCase(adminRepo),
+    manageRoleGovernanceUseCase: new ManageRoleGovernanceUseCase(adminRepo),
+    inspectAdminAuditLogsUseCase: new InspectAdminAuditLogsUseCase(adminRepo),
+  };
+}
+
+export async function createAuthCallbackContainer(
+  env: EnvLookup = process.env
+) {
+  const supabase = await createServerSupabaseClient(env);
+  const onboardingAdapter = new SupabaseOAuthOnboardingAdapter(supabase);
+  const canonicalOrigin = new URL(getPublicConfig(env).appUrl).origin;
+
+  return {
+    canonicalOrigin,
+    completeOAuthCallbackUseCase: new CompleteOAuthCallbackUseCase(
+      onboardingAdapter
+    ),
+    signOutUseCase: new SignOutUseCase(onboardingAdapter),
+  };
+}
+
+export function createCronWorkerContainer(
+  requestHeaders: Headers,
+  env: EnvLookup = process.env
+) {
+  assertValidCronSecret(requestHeaders, env);
+
+  return {
+    runAutomatedEscalationSweep,
+    runNotificationOutboxBatch,
+    runExpiredAttachmentCleanup,
+  };
+}
