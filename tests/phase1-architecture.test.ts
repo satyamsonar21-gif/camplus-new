@@ -29,6 +29,17 @@ afterEach(() => {
 });
 
 describe("Phase 1 — Fail-Fast Environment & TC-09 Enforcement", () => {
+  it("accepts the modern Supabase publishable key for server-side Auth clients", () => {
+    const publishableKey = "sb_publishable_valid_key_value_over_20_chars";
+    const config = getSupabaseServerConfig({
+      NODE_ENV: "development",
+      NEXT_PUBLIC_SUPABASE_URL: "https://xyzproject.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publishableKey,
+    });
+
+    expect(config.supabaseAnonKey).toBe(publishableKey);
+  });
+
   it("fails fast in production when Supabase URL, anon key, or APP_SECRET are missing or placeholder", () => {
     expect(() =>
       assertProductionRuntimeConfig({
@@ -150,6 +161,16 @@ describe("Phase 1 — Service-Role Client Browser & Key Isolation (ADR-001)", ()
         SUPABASE_URL: "https://xyzproject.supabase.co",
         SUPABASE_ANON_KEY: "identical_key_value_longer_than_24_chars",
         SUPABASE_SERVICE_ROLE_KEY: "identical_key_value_longer_than_24_chars",
+      })
+    ).toThrow(/must not match the public anon key/);
+
+    expect(() =>
+      getServiceRoleConfig({
+        SUPABASE_URL: "https://xyzproject.supabase.co",
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+          "identical_publishable_key_value_longer_than_24_chars",
+        SUPABASE_SERVICE_ROLE_KEY:
+          "identical_publishable_key_value_longer_than_24_chars",
       })
     ).toThrow(/must not match the public anon key/);
   });

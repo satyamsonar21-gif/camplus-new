@@ -384,6 +384,7 @@ export function getServiceRoleConfig(
   const anonKey = (
     env.SUPABASE_ANON_KEY ||
     env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
     ""
   ).trim();
 

@@ -3,11 +3,17 @@ import { ZodError } from "zod";
 import { ApplicationError } from "@/shared/application";
 import { DomainError } from "@/shared/domain";
 import { createAuthCallbackContainer } from "@/shared/infrastructure/composition";
+import {
+  clearOAuthStateCookie,
+  OAUTH_STATE_COOKIE_NAME,
+} from "@/app/api/auth/_lib/oauth-state";
 
 function applyNoStoreHeaders(
   response: NextResponse,
-  correlationId: string
+  correlationId: string,
+  secure: boolean
 ): NextResponse {
+  clearOAuthStateCookie(response, secure);
   response.headers.set("Cache-Control", "no-store, private");
   response.headers.set("Pragma", "no-cache");
   response.headers.set("Expires", "0");
@@ -34,26 +40,27 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const nextParam =
       request.nextUrl.searchParams.get("next") ??
       request.nextUrl.searchParams.get("redirect_to");
-    const state = request.nextUrl.searchParams.get("state");
-    const expectedState =
-      request.cookies.get("campus_oauth_state")?.value ?? null;
+    const appState = request.nextUrl.searchParams.get("app_state");
+    const expectedAppState =
+      request.cookies.get(OAUTH_STATE_COOKIE_NAME)?.value ?? null;
 
     const container = await createAuthCallbackContainer();
     const { redirectPath } =
       await container.completeOAuthCallbackUseCase.execute({
         code,
         next: nextParam,
-        state,
-        expectedState,
+        appState,
+        expectedAppState,
         canonicalOrigin: container.canonicalOrigin,
       });
 
     const targetUrl = new URL(redirectPath, container.canonicalOrigin);
     const response = NextResponse.redirect(targetUrl);
-    if (expectedState) {
-      response.cookies.delete("campus_oauth_state");
-    }
-    return applyNoStoreHeaders(response, correlationId);
+    return applyNoStoreHeaders(
+      response,
+      correlationId,
+      request.nextUrl.protocol === "https:"
+    );
   } catch (error) {
     if (error instanceof DomainError) {
       const status =
@@ -73,7 +80,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           },
           { status }
         ),
-        correlationId
+        correlationId,
+        request.nextUrl.protocol === "https:"
       );
     }
     if (error instanceof ApplicationError) {
@@ -88,7 +96,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           },
           { status: error.httpStatus }
         ),
-        correlationId
+        correlationId,
+        request.nextUrl.protocol === "https:"
       );
     }
     if (error instanceof ZodError) {
@@ -103,7 +112,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           },
           { status: 400 }
         ),
-        correlationId
+        correlationId,
+        request.nextUrl.protocol === "https:"
       );
     }
 
@@ -118,7 +128,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         },
         { status: 500 }
       ),
-      correlationId
+      correlationId,
+      request.nextUrl.protocol === "https:"
     );
   }
 }

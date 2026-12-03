@@ -63,3 +63,12 @@ This ledger records all architectural, product, and institutional decisions for 
 | **ASM-ENG-03** | No PGlite in Production | Repository does not contain PGlite. PGlite must never be used as a production persistence fallback; production config strictly enforces fail-fast. | Architecture | Confirmed |
 | **ASM-ENG-04** | Minimal Accessible Landing Page | The initial route (`/`) serves as a verifiable setup status view confirming application boots cleanly, without simulating mock auth or false database status. | Product | Confirmed |
 | **ASM-ENG-05** | Evidence Required for Final OD-TRD-01 Closure | 1. Read-only dump of existing live database schema.<br>2. Live definition of `auth.uid()` function.<br>3. Verification of `FORCE ROW LEVEL SECURITY` on existing tables.<br>4. Verification of stored procedures for atomic workflows. | Architecture / DevOps | Open |
+
+## 5. Supabase Auth and Protected Routes
+
+| ID | Decision | Reason | Review Required |
+|---|---|---|---|
+| **A-01** | Add a cryptographically random, short-lived app-state nonce to the Google OAuth callback and require an exact match with an HttpOnly, SameSite=Lax cookie; continue using Supabase PKCE for the authorization-code exchange. | PRD FR-003 and TRD Section 10 require callback state validation and secure session handling. | No; security implementation detail |
+| **A-02** | Treat the `campus-plus new` Supabase project shown in the user's screenshot as the intended hosted target. | The Supabase connector lists other projects and rejects the screenshot's displayed reference, so the hosted target cannot be queried from this connector session. | Yes; verify connector/project access before hosted configuration |
+| **A-03** | Do not apply the repository migrations to the hosted project in this task. | The TRD requires read-only schema and migration-history reconciliation first; the screenshot's “No migrations” status alone does not establish the live schema. | Yes; architecture/database review before any hosted DDL |
+| **A-04** | The GitHub repository shown by the Supabase dashboard (`satyamsonar21-gif/campus-new`) is assumed to be the intended deployment source, but this workspace's Git `origin` is `satyamsonar21-gif/camplus-new`. | The repository names differ; deployment linkage cannot be claimed until the intended source repository is verified. | Yes; verify with the project owner |
