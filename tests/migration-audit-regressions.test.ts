@@ -43,10 +43,10 @@ afterEach(() => {
 });
 
 describe("Migration Audit Remediations — SQL AST & Security Invariants", () => {
-  it("parses all 9 migrations with libpg-query and contains zero destructive table/schema drops", async () => {
+  it("parses all 10 migrations with libpg-query and contains zero destructive table/schema drops", async () => {
     const dir = path.join(ROOT, "supabase", "migrations");
     const files = fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-    expect(files).toHaveLength(9);
+    expect(files).toHaveLength(10);
 
     for (const file of files) {
       const sql = readMigration(file);
@@ -748,5 +748,100 @@ describe("Migration Audit Remediations — Infrastructure Adapter Regression Tes
 
     expect(operations).toEqual(["sla:lookup", "sla:update:sla-existing-1"]);
     expect(updated).toEqual({ id: "sla-existing-1" });
+  });
+
+  it("001000 AST check: tightens private.can_mutate_complaint for Faculty and permits service_role in fn_guard_profile_self_update", async () => {
+    const sql001000 = readMigration(
+      "20261205001000_harden_faculty_mutation_and_service_role_profile_guard.sql"
+    );
+    const parsed = await parse(sql001000);
+    expect(parsed.stmts?.length ?? 0).toBe(2);
+
+    const canMutateBlock = extractFunctionBlock(
+      sql001000,
+      "private.can_mutate_complaint"
+    );
+    expect(canMutateBlock).toContain("SECURITY DEFINER");
+    expect(canMutateBlock).toContain("SET search_path = ''");
+    expect(canMutateBlock).toContain("c.current_assignee_id = (select auth.uid())");
+    expect(canMutateBlock).not.toContain("has_department_role('Faculty'");
+
+    const profileGuardBlock = extractFunctionBlock(
+      sql001000,
+      "private.fn_guard_profile_self_update"
+    );
+    expect(profileGuardBlock).toContain("SECURITY DEFINER");
+    expect(profileGuardBlock).toContain("SET search_path = ''");
+    expect(profileGuardBlock).toContain("request.jwt.claim.role");
+    expect(profileGuardBlock).toContain("'service_role'");
+    expect(profileGuardBlock).toContain("(select auth.uid()) IS NULL");
+    const plAst = await parsePlPgSQL(profileGuardBlock);
+    expect(plAst).toBeDefined();
+  });
+
+  it("SupabaseOAuthOnboardingAdapter resolves active role precedence for returning profiles", async () => {
+    let profileStatus = "active";
+    serviceRoleMockState.client = {
+      from: (table: string) => {
+        if (table === "user_profiles") {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: "user-ret", account_status: profileStatus },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "user_role_assignments") {
+          return {
+            select: () => ({
+              eq: () => ({
+                is: async () => ({
+                  data: [{ role_id: "r-fac" }, { role_id: "r-hod" }],
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "roles") {
+          return {
+            select: () => ({
+              in: async () => ({
+                data: [
+                  { id: "r-fac", code: "Faculty" },
+                  { id: "r-hod", code: "HOD" },
+                ],
+                error: null,
+              }),
+            }),
+          };
+        }
+        throw new Error(`Unexpected table ${table}`);
+      },
+    };
+
+    const adapter = new SupabaseOAuthOnboardingAdapter({} as SupabaseClient<Database>);
+    const activeOutcome = await adapter.ensureServerOnboardedProfile({
+      id: "user-ret",
+      email: "hod@campus.edu",
+      emailVerified: true,
+      displayName: "HOD",
+    });
+    expect(activeOutcome.accountStatus).toBe("active");
+    expect(activeOutcome.provisionedRole).toBe("HOD");
+
+    profileStatus = "pending_approval";
+    const pendingOutcome = await adapter.ensureServerOnboardedProfile({
+      id: "user-ret",
+      email: "hod@campus.edu",
+      emailVerified: true,
+      displayName: "HOD",
+    });
+    expect(pendingOutcome.accountStatus).toBe("pending_approval");
+    expect(pendingOutcome.provisionedRole).toBeNull();
   });
 });

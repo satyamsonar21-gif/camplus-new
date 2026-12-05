@@ -1,5 +1,7 @@
-import { NextResponse, type NextRequest } from "next/server";
 import { ZodError } from "zod";
+import { NextResponse, type NextRequest } from "next/server";
+import type { CampusRole } from "@/shared/domain";
+import { getRoleHomePath } from "@/presentation/formatting";
 import { ApplicationError } from "@/shared/application";
 import { DomainError } from "@/shared/domain";
 import { createAuthCallbackContainer } from "@/shared/infrastructure/composition";
@@ -45,7 +47,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       request.cookies.get(OAUTH_STATE_COOKIE_NAME)?.value ?? null;
 
     const container = await createAuthCallbackContainer();
-    const { redirectPath } =
+    const { redirectPath, outcome } =
       await container.completeOAuthCallbackUseCase.execute({
         code,
         next: nextParam,
@@ -54,7 +56,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         canonicalOrigin: container.canonicalOrigin,
       });
 
-    const targetUrl = new URL(redirectPath, container.canonicalOrigin);
+    const resolvedRedirectPath =
+      outcome.accountStatus === "active" &&
+      redirectPath === "/" &&
+      outcome.provisionedRole
+        ? getRoleHomePath(outcome.provisionedRole as CampusRole)
+        : redirectPath;
+
+    const targetUrl = new URL(resolvedRedirectPath, container.canonicalOrigin);
     const response = NextResponse.redirect(targetUrl);
     return applyNoStoreHeaders(
       response,

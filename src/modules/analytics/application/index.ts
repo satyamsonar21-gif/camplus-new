@@ -35,6 +35,23 @@ function neutralizeCsvCell(raw: string): string {
   return `"${safe}"`;
 }
 
+function assertAnalyticsAuthorized(
+  actor: VerifiedIdentityContext,
+  actionLabel: string
+): void {
+  if (
+    actor.role !== "HOD" &&
+    actor.role !== "Director" &&
+    actor.role !== "Institutional Management"
+  ) {
+    throw new ApplicationError(
+      "FORBIDDEN",
+      `${actionLabel} is restricted to HOD, Director, and Institutional Management.`,
+      403
+    );
+  }
+}
+
 export class GetScopedAnalyticsSummaryUseCase {
   constructor(
     private readonly analyticsRepo: AnalyticsRepositoryPort,
@@ -44,16 +61,12 @@ export class GetScopedAnalyticsSummaryUseCase {
   async execute(
     actor: VerifiedIdentityContext
   ): Promise<RoleDashboardSummaryDto> {
-    const raw = await this.analyticsRepo.fetchScopedRawSummary();
+    assertAnalyticsAuthorized(actor, "Analytics summary");
 
-    const isAggregateCohort =
-      actor.role === "HOD" ||
-      actor.role === "Director" ||
-      actor.role === "Institutional Management";
-
-    const threshold = isAggregateCohort
-      ? await this.policyLookup.getMinAnalyticsGroupThreshold()
-      : 1;
+    const [raw, threshold] = await Promise.all([
+      this.analyticsRepo.fetchScopedRawSummary(),
+      this.policyLookup.getMinAnalyticsGroupThreshold(),
+    ]);
 
     if (threshold < 1) {
       throw new ApplicationError(
@@ -88,17 +101,7 @@ export class ExportScopedAnalyticsUseCase {
     readonly filename: string;
     readonly body: string;
   }> {
-    if (
-      actor.role !== "HOD" &&
-      actor.role !== "Director" &&
-      actor.role !== "Institutional Management"
-    ) {
-      throw new ApplicationError(
-        "FORBIDDEN",
-        "Analytics export is restricted to HOD, Director, and Institutional Management.",
-        403
-      );
-    }
+    assertAnalyticsAuthorized(actor, "Analytics export");
 
     const summary = await this.summaryUseCase.execute(actor);
 

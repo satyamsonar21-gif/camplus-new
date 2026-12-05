@@ -14,6 +14,7 @@ export const COMPLAINTS_MODULE_INFO = {
 
 export {
   assertComplaintMutable,
+  assertFacultyAssignedHandler,
   isPreClosureDisputeTransition,
   clearResolutionFieldsForDispute,
   assertValidRecurrenceLink,

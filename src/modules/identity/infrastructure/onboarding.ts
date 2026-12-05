@@ -9,8 +9,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApplicationError } from "@/shared/application";
+import type { CampusRole } from "@/shared/domain";
 import { mapSupabaseError, type Database } from "@/shared/infrastructure";
 import { createServiceRoleClient } from "@/shared/infrastructure/supabase/service-role";
+import { pickHighestPrecedenceRole } from "../domain";
 import type {
   AuthenticatedAuthUser,
   OAuthOnboardingPort,
@@ -74,10 +76,45 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
     }
 
     if (existingProfile) {
+      let provisionedRole: CampusRole | null = null;
+      if (existingProfile.account_status === "active") {
+        const { data: assignments, error: roleAssignErr } = await admin
+          .from("user_role_assignments")
+          .select("role_id")
+          .eq("user_id", existingProfile.id)
+          .is("revoked_at", null);
+
+        if (roleAssignErr) {
+          throw mapSupabaseError(
+            roleAssignErr,
+            "Failed to resolve active user role assignments."
+          );
+        }
+
+        const roleIds = (assignments ?? []).map((a) => a.role_id);
+        if (roleIds.length > 0) {
+          const { data: roleRows, error: rolesErr } = await admin
+            .from("roles")
+            .select("id, code")
+            .in("id", roleIds);
+
+          if (rolesErr) {
+            throw mapSupabaseError(
+              rolesErr,
+              "Failed to look up active role definitions."
+            );
+          }
+
+          provisionedRole = pickHighestPrecedenceRole(
+            (roleRows ?? []).map((r) => r.code as CampusRole)
+          );
+        }
+      }
+
       return {
         userId: existingProfile.id,
         accountStatus: existingProfile.account_status,
-        provisionedRole: null,
+        provisionedRole,
       };
     }
 

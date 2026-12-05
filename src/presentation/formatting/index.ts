@@ -40,17 +40,24 @@ export function getStatusLabel(status: ComplaintStatus): string {
   return STATUS_LABELS[status];
 }
 
+const DETERMINISTIC_DATE_FORMATTER = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  year: "numeric",
+  month: "short",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: true,
+});
+
 export function formatUtcToLocal(isoString: string | null | undefined): string {
   if (!isoString) return "—";
   const parsed = new Date(isoString);
   if (Number.isNaN(parsed.getTime())) return isoString;
-  return new Intl.DateTimeFormat(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(parsed);
+  return DETERMINISTIC_DATE_FORMATTER.format(parsed).replace(
+    /[\u00a0\u202f\s]+/g,
+    " "
+  );
 }
 
 export function formatBytes(bytes: number): string {

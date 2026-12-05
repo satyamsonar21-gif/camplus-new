@@ -5,7 +5,10 @@ import {
   mapSupabaseError,
   type Database,
 } from "@/shared/infrastructure";
-import type { VerifiedIdentityContext } from "../domain";
+import {
+  CAMPUS_ROLE_PRECEDENCE,
+  type VerifiedIdentityContext,
+} from "../domain";
 import type { IdentityRepositoryPort } from "../application";
 
 export { SupabaseOAuthOnboardingAdapter } from "./onboarding";
@@ -66,14 +69,6 @@ export class SupabaseIdentityRepository implements IdentityRepositoryPort {
       (roles ?? []).map((r) => [r.id, r.code])
     );
 
-    const rolePrecedence: Record<CampusRole, number> = {
-      "Institutional Management": 5,
-      Director: 4,
-      HOD: 3,
-      Faculty: 2,
-      Student: 1,
-    };
-
     const resolvedAssignments = (assignments ?? [])
       .map((assignment) => ({
         role: roleById.get(assignment.role_id),
@@ -89,7 +84,9 @@ export class SupabaseIdentityRepository implements IdentityRepositoryPort {
           grantedAt: string;
         } => entry.role !== undefined
       )
-      .sort((a, b) => rolePrecedence[b.role] - rolePrecedence[a.role]);
+      .sort(
+        (a, b) => CAMPUS_ROLE_PRECEDENCE[b.role] - CAMPUS_ROLE_PRECEDENCE[a.role]
+      );
 
     const activeRoles: CampusRole[] = [];
     let primaryDepartmentId = profile.primary_department_id;

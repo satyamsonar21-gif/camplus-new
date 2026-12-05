@@ -12,6 +12,7 @@ import {
   extractSafeApiError,
   formatBytes,
   formatUtcToLocal,
+  getRoleHomePath,
 } from "@/presentation";
 import type { CampusRole } from "@/shared/domain";
 import type { RedactedComplaintDetailDto } from "../domain";
@@ -410,7 +411,7 @@ export function ComplaintDetailWorkspace({
               <dt className="font-semibold text-slate-500">Linked Prior Case</dt>
               <dd className="mt-1 text-sm font-mono text-sky-700">
                 <Link
-                  href={`${backHref}/${detail.recurrenceOfComplaintId}`}
+                  href={`${getRoleHomePath(role)}/complaints/${detail.recurrenceOfComplaintId}`}
                   className="hover:underline"
                 >
                   {detail.recurrenceOfComplaintId.slice(0, 8)}...

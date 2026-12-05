@@ -27,6 +27,7 @@ import {
   type ComplaintTaxonomyView,
 } from "@/modules/complaints/presentation";
 import { AnalyticsDashboardPanel } from "@/modules/analytics/presentation";
+import { formatUtcToLocal } from "@/presentation/formatting";
 
 const redirectMock = vi.fn((url: string) => {
   const err = new Error(`NEXT_REDIRECT:${url}`);
@@ -504,6 +505,13 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
   it("enforces NextRequest compatibility cleanly", () => {
     const req = new NextRequest("http://localhost:3000/api/reference-data/active");
     expect(req.nextUrl.pathname).toBe("/api/reference-data/active");
+  });
+
+  it("formats UTC timestamps deterministically in Asia/Kolkata without NBSP hydration mismatches", () => {
+    const formatted = formatUtcToLocal("2026-12-05T17:06:43.916Z");
+    expect(formatted).toBe("05 Dec 2026, 10:36 pm");
+    expect(formatted).not.toMatch(/[\u00a0\u202f]/);
+    expect(formatUtcToLocal(null)).toBe("—");
   });
 });
 

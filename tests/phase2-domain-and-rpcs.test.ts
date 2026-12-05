@@ -388,6 +388,31 @@ describe("Phase 2 — ComplaintStateMachine & Closed Immutability (TC-06)", () =
         policies: DB_TRANSITION_POLICIES,
       })
     ).toThrow(/Students cannot transition/);
+
+    // Defect #4: Role separation & unassigned Faculty throw FORBIDDEN (403) BEFORE Submitted->Resolved state check (409)
+    expect(() =>
+      validateComplaintTransition({
+        fromStatus: "Submitted",
+        toStatus: "Resolved",
+        actorRole: "Institutional Management",
+        resolutionSummary: "Unauthorized attempt",
+        nowIso,
+        policies: DB_TRANSITION_POLICIES,
+      })
+    ).toThrowError(expect.objectContaining({ code: "FORBIDDEN" }));
+
+    expect(() =>
+      validateComplaintTransition({
+        fromStatus: "Submitted",
+        toStatus: "Resolved",
+        actorRole: "Faculty",
+        actorUserId: "fac-1",
+        currentAssigneeId: null,
+        resolutionSummary: "Unassigned faculty resolve attempt",
+        nowIso,
+        policies: DB_TRANSITION_POLICIES,
+      })
+    ).toThrowError(expect.objectContaining({ code: "FORBIDDEN" }));
   });
 
   it("validates recurrence linkage only against own Closed complaints", () => {

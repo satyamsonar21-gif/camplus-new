@@ -24,6 +24,8 @@ export {
   assertEligibleIdentity,
   evaluateComplaintReadScope,
   assertSafeInternalRedirect,
+  CAMPUS_ROLE_PRECEDENCE,
+  pickHighestPrecedenceRole,
 } from "./domain";
 export {
   ResolveVerifiedIdentityUseCase,

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { KpiCard, StatusBadge, formatUtcToLocal } from "@/presentation";
+import { getPersonalOverviewKpis } from "../_lib/overview-kpis";
 import { requireRoleAccess } from "../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +9,7 @@ export default async function StudentDashboardPage() {
   const { actor, container } = await requireRoleAccess("Student");
 
   const [summary, recent] = await Promise.all([
-    container.getScopedAnalyticsSummaryUseCase.execute(actor),
+    getPersonalOverviewKpis(container, actor),
     container.listComplaintsUseCase.execute(actor, {}, { page: 1, pageSize: 5 }),
   ]);
 
@@ -36,23 +37,23 @@ export default async function StudentDashboardPage() {
         <KpiCard
           staggerIndex={0}
           label="My Total Complaints"
-          value={summary.totalVisibleCount ?? 0}
+          value={summary.totalCount}
         />
         <KpiCard
           staggerIndex={1}
           label="Open / In Progress"
-          value={summary.openCount ?? 0}
+          value={summary.openCount}
           tone="accent"
         />
         <KpiCard
           staggerIndex={2}
           label="Resolved"
-          value={summary.resolvedCount ?? 0}
+          value={summary.resolvedCount}
         />
         <KpiCard
           staggerIndex={3}
           label="Closed"
-          value={summary.closedCount ?? 0}
+          value={summary.closedCount}
         />
       </div>
 

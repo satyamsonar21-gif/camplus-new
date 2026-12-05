@@ -16,6 +16,7 @@ import {
 import type { ReferencePolicyLookupPort } from "@/modules/administration";
 import {
   assertComplaintMutable,
+  assertFacultyAssignedHandler,
   assertValidRecurrenceLink,
   redactComplaintDetailForRole,
   validateComplaintTransition,
@@ -366,6 +367,8 @@ export class TransitionComplaintStatusUseCase {
       fromStatus: loaded.raw.status,
       toStatus: input.toStatus,
       actorRole: actor.role,
+      actorUserId: actor.userId,
+      currentAssigneeId: loaded.raw.currentAssigneeId,
       reason: input.reason,
       resolutionSummary: input.resolutionSummary,
       resolvedAtIso: loaded.raw.resolvedAt,
@@ -425,6 +428,11 @@ export class SubmitClarificationUseCase {
     }
 
     assertComplaintMutable(complaint.status);
+    assertFacultyAssignedHandler(
+      actor.role,
+      actor.userId,
+      complaint.currentAssigneeId
+    );
 
     if (
       actor.role === "Student" &&

@@ -2,7 +2,11 @@ import { z } from "zod";
 import { ApplicationError } from "@/shared/application";
 import type { AccountStatus, CampusRole, ComplaintStatus } from "@/shared/domain";
 import type { VerifiedIdentityContext } from "@/modules/identity";
-import type { ComplaintReadScopePort } from "@/modules/complaints";
+import {
+  assertComplaintMutable,
+  assertFacultyAssignedHandler,
+  type ComplaintReadScopePort,
+} from "@/modules/complaints";
 import type { ReferencePolicyLookupPort } from "@/modules/administration";
 import {
   assertCanAssignComplaint,
@@ -77,6 +81,13 @@ export class AssignComplaintUseCase {
     if (!complaint) {
       throw new ApplicationError("NOT_FOUND", "Complaint not found.", 404);
     }
+
+    assertComplaintMutable(complaint.status);
+    assertFacultyAssignedHandler(
+      actor.role,
+      actor.userId,
+      complaint.currentAssigneeId
+    );
     if (!handler) {
       throw new ApplicationError(
         "VALIDATION_ERROR",
@@ -117,6 +128,13 @@ export class ForwardComplaintUseCase {
     if (!complaint) {
       throw new ApplicationError("NOT_FOUND", "Complaint not found.", 404);
     }
+
+    assertComplaintMutable(complaint.status);
+    assertFacultyAssignedHandler(
+      actor.role,
+      actor.userId,
+      complaint.currentAssigneeId
+    );
 
     const allowFacultyForwarding =
       actor.role === "Faculty" &&

@@ -1,5 +1,6 @@
 import { KpiCard } from "@/presentation";
 import { ComplaintQueueView } from "@/modules/complaints/presentation";
+import { getPersonalOverviewKpis } from "../_lib/overview-kpis";
 import { requireRoleAccess } from "../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function FacultyDashboardPage() {
   const { actor, container } = await requireRoleAccess("Faculty");
   const [summary, initialData, taxonomy] = await Promise.all([
-    container.getScopedAnalyticsSummaryUseCase.execute(actor),
+    getPersonalOverviewKpis(container, actor),
     container.listComplaintsUseCase.execute(
       actor,
       {},
@@ -22,24 +23,24 @@ export default async function FacultyDashboardPage() {
         <KpiCard
           staggerIndex={0}
           label="Assigned Cases"
-          value={summary.totalVisibleCount ?? 0}
+          value={summary.totalCount}
         />
         <KpiCard
           staggerIndex={1}
           label="Active Workload"
-          value={summary.openCount ?? 0}
+          value={summary.openCount}
           tone="accent"
         />
         <KpiCard
           staggerIndex={2}
           label="Escalated"
-          value={summary.escalatedCount ?? 0}
+          value={summary.escalatedCount}
           tone="danger"
         />
         <KpiCard
           staggerIndex={3}
           label="Resolved"
-          value={summary.resolvedCount ?? 0}
+          value={summary.resolvedCount}
         />
       </div>
 

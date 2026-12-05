@@ -1192,6 +1192,17 @@ describe("TRD Section 15 — Complete End-to-End Acceptance Suite (TC-01 to TC-1
     );
     const exportUseCase = new ExportScopedAnalyticsUseCase(summaryUseCase);
 
+    // Defect #2: Students and Faculty are blocked with 403 FORBIDDEN on summary & export
+    await expect(
+      summaryUseCase.execute(actor("Student", STUDENT_A_ID, null))
+    ).rejects.toMatchObject({ code: "FORBIDDEN", httpStatus: 403 });
+    await expect(
+      summaryUseCase.execute(actor("Faculty", FACULTY_ID, DEPT_CSE))
+    ).rejects.toMatchObject({ code: "FORBIDDEN", httpStatus: 403 });
+    await expect(
+      exportUseCase.execute(actor("Student", STUDENT_A_ID, null), "csv")
+    ).rejects.toMatchObject({ code: "FORBIDDEN", httpStatus: 403 });
+
     const summary = await summaryUseCase.execute(
       actor("HOD", HOD_CSE_ID, DEPT_CSE)
     );

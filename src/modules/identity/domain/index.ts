@@ -228,3 +228,20 @@ export function assertSafeInternalRedirect(
 
   return `${resolved.pathname}${resolved.search}${resolved.hash}`;
 }
+
+export const CAMPUS_ROLE_PRECEDENCE: Record<CampusRole, number> = {
+  "Institutional Management": 5,
+  Director: 4,
+  HOD: 3,
+  Faculty: 2,
+  Student: 1,
+};
+
+export function pickHighestPrecedenceRole(
+  roles: readonly CampusRole[]
+): CampusRole | null {
+  if (roles.length === 0) return null;
+  return [...roles].sort(
+    (a, b) => CAMPUS_ROLE_PRECEDENCE[b] - CAMPUS_ROLE_PRECEDENCE[a]
+  )[0] ?? null;
+}

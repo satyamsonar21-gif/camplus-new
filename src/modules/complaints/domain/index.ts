@@ -34,6 +34,8 @@ export interface TransitionValidationInput {
   readonly fromStatus: ComplaintStatus;
   readonly toStatus: ComplaintStatus;
   readonly actorRole: CampusRole;
+  readonly actorUserId?: string | null;
+  readonly currentAssigneeId?: string | null;
   readonly reason?: string | null;
   readonly targetAssigneeId?: string | null;
   readonly targetDepartmentId?: string | null;
@@ -106,32 +108,30 @@ const STUDENT_FORBIDDEN_TARGETS: ReadonlySet<ComplaintStatus> = new Set([
   "Resolved",
 ]);
 
+export function assertFacultyAssignedHandler(
+  actorRole: CampusRole,
+  actorUserId: string | null | undefined,
+  currentAssigneeId: string | null | undefined
+): void {
+  if (
+    actorRole === "Faculty" &&
+    actorUserId &&
+    currentAssigneeId !== actorUserId
+  ) {
+    throw new DomainError(
+      "FORBIDDEN",
+      "Faculty handlers may only modify complaints directly assigned to them."
+    );
+  }
+}
+
 export function validateComplaintTransition(
   input: TransitionValidationInput
 ): TransitionDecision {
   // Invariant 1: Closed is strictly terminal and immutable (BR-018, TC-06)
   assertComplaintMutable(input.fromStatus);
 
-  // Invariant 2: Cannot jump straight from Submitted to Resolved or Closed
-  if (
-    input.fromStatus === "Submitted" &&
-    (input.toStatus === "Resolved" || input.toStatus === "Closed")
-  ) {
-    throw new DomainError(
-      "INVALID_STATE_TRANSITION",
-      `Cannot transition directly from Submitted to ${input.toStatus}.`
-    );
-  }
-
-  // Invariant 3: Cannot jump directly to Closed without passing through Resolved
-  if (input.toStatus === "Closed" && input.fromStatus !== "Resolved") {
-    throw new DomainError(
-      "INVALID_STATE_TRANSITION",
-      `Cannot transition directly from ${input.fromStatus} to Closed; complaint must be Resolved first.`
-    );
-  }
-
-  // Invariant 4: Institutional Management separation of duties
+  // Invariant 2: Evaluate role authorization BEFORE state-transition checks (403 before 409)
   if (input.actorRole === "Institutional Management") {
     throw new DomainError(
       "FORBIDDEN",
@@ -139,7 +139,12 @@ export function validateComplaintTransition(
     );
   }
 
-  // Invariant 5: Student privilege separation
+  assertFacultyAssignedHandler(
+    input.actorRole,
+    input.actorUserId,
+    input.currentAssigneeId
+  );
+
   if (
     input.actorRole === "Student" &&
     STUDENT_FORBIDDEN_TARGETS.has(input.toStatus) &&
@@ -151,6 +156,25 @@ export function validateComplaintTransition(
     throw new DomainError(
       "FORBIDDEN",
       `Students cannot transition a complaint to ${input.toStatus}.`
+    );
+  }
+
+  // Invariant 3: Cannot jump straight from Submitted to Resolved or Closed
+  if (
+    input.fromStatus === "Submitted" &&
+    (input.toStatus === "Resolved" || input.toStatus === "Closed")
+  ) {
+    throw new DomainError(
+      "INVALID_STATE_TRANSITION",
+      `Cannot transition directly from Submitted to ${input.toStatus}.`
+    );
+  }
+
+  // Invariant 4: Cannot jump directly to Closed without passing through Resolved
+  if (input.toStatus === "Closed" && input.fromStatus !== "Resolved") {
+    throw new DomainError(
+      "INVALID_STATE_TRANSITION",
+      `Cannot transition directly from ${input.fromStatus} to Closed; complaint must be Resolved first.`
     );
   }
 
