@@ -43,10 +43,10 @@ afterEach(() => {
 });
 
 describe("Migration Audit Remediations — SQL AST & Security Invariants", () => {
-  it("parses all 7 migrations with libpg-query and contains zero destructive table/schema drops", async () => {
+  it("parses all 8 migrations with libpg-query and contains zero destructive table/schema drops", async () => {
     const dir = path.join(ROOT, "supabase", "migrations");
     const files = fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-    expect(files).toHaveLength(7);
+    expect(files).toHaveLength(8);
 
     for (const file of files) {
       const sql = readMigration(file);
@@ -251,6 +251,177 @@ describe("Migration Audit Remediations — SQL AST & Security Invariants", () =>
     expect(provRpc).toContain("v_req.target_email");
     expect(provRpc).toContain("v_req.requested_role_id IS DISTINCT FROM v_role.id");
     expect(provRpc).toContain("ura.is_bootstrap_student = true");
+  });
+
+  it("000800 hardens authenticated ACLs via AST, splits role_provisioning policies idempotently, and revokes rls_auto_enable portably", async () => {
+    const sql000800 = readMigration("20261205000800_harden_authenticated_acls_and_advisors.sql");
+    const parsed = await parse(sql000800);
+
+    type AstNode = {
+      stmt?: {
+        GrantStmt?: {
+          is_grant?: boolean;
+          targtype?: string;
+          objtype?: string;
+          objects?: Array<{
+            RangeVar?: { schemaname?: string; relname?: string };
+            String?: { sval?: string };
+          }>;
+          privileges?: Array<{ AccessPriv?: { priv_name?: string } }>;
+          grantees?: Array<{ RoleSpec?: { roletype?: string; rolename?: string } }>;
+        };
+        DropStmt?: {
+          removeType?: string;
+          missing_ok?: boolean;
+          objects?: Array<{
+            List?: { items?: Array<{ String?: { sval?: string } }> };
+          }>;
+        };
+        CreatePolicyStmt?: {
+          policy_name?: string;
+          cmd_name?: string;
+          table?: { schemaname?: string; relname?: string };
+        };
+        DoStmt?: unknown;
+      };
+    };
+
+    const stmts = (parsed.stmts ?? []) as AstNode[];
+    expect(stmts.length).toBeGreaterThan(0);
+
+    let revokedAllTablesForAuthenticated = false;
+    let revokedAllSequencesForAuthenticated = false;
+    let grantedIdempotencySeqUsage = false;
+    let droppedOldWritePolicy = false;
+    let doStmtCount = 0;
+    const createdPolicies: Array<{ name: string; cmd: string }> = [];
+    const grantedTablePrivs = new Map<string, Set<string>>();
+
+    for (let i = 0; i < stmts.length; i++) {
+      const s = stmts[i]?.stmt;
+      if (!s) continue;
+
+      if (s.DoStmt) {
+        doStmtCount += 1;
+      }
+
+      if (s.DropStmt) {
+        expect(s.DropStmt.removeType).toBe("OBJECT_POLICY");
+        expect(s.DropStmt.missing_ok).toBe(true);
+        const parts =
+          s.DropStmt.objects?.[0]?.List?.items?.map((item) => item.String?.sval) ?? [];
+        if (
+          parts[0] === "public" &&
+          parts[1] === "role_provisioning_requests" &&
+          parts[2] === "role_provisioning_admin_write"
+        ) {
+          droppedOldWritePolicy = true;
+        }
+      }
+
+      if (s.CreatePolicyStmt) {
+        const cp = s.CreatePolicyStmt;
+        const prevDrop = i > 0 ? stmts[i - 1]?.stmt?.DropStmt : undefined;
+        expect(
+          prevDrop?.removeType,
+          `CREATE POLICY "${cp.policy_name}" must be immediately preceded by DROP POLICY IF EXISTS`
+        ).toBe("OBJECT_POLICY");
+        expect(prevDrop?.missing_ok).toBe(true);
+        const dropParts =
+          prevDrop?.objects?.[0]?.List?.items?.map((item) => item.String?.sval) ?? [];
+        expect(dropParts).toEqual([
+          cp.table?.schemaname,
+          cp.table?.relname,
+          cp.policy_name,
+        ]);
+        createdPolicies.push({
+          name: cp.policy_name ?? "",
+          cmd: cp.cmd_name ?? "",
+        });
+      }
+
+      if (s.GrantStmt) {
+        const gs = s.GrantStmt;
+        const grantees = (gs.grantees ?? []).map((g) =>
+          g.RoleSpec?.roletype === "ROLESPEC_PUBLIC"
+            ? "PUBLIC"
+            : g.RoleSpec?.rolename
+        );
+
+        if (
+          !gs.is_grant &&
+          gs.targtype === "ACL_TARGET_ALL_IN_SCHEMA" &&
+          gs.objtype === "OBJECT_TABLE"
+        ) {
+          expect(grantees).toEqual(
+            expect.arrayContaining(["PUBLIC", "anon", "authenticated"])
+          );
+          revokedAllTablesForAuthenticated = true;
+        }
+
+        if (
+          !gs.is_grant &&
+          gs.targtype === "ACL_TARGET_ALL_IN_SCHEMA" &&
+          gs.objtype === "OBJECT_SEQUENCE"
+        ) {
+          expect(grantees).toEqual(
+            expect.arrayContaining(["PUBLIC", "anon", "authenticated"])
+          );
+          revokedAllSequencesForAuthenticated = true;
+        }
+
+        if (gs.is_grant && gs.objtype === "OBJECT_SEQUENCE") {
+          const seqNames = (gs.objects ?? []).map((o) => o.RangeVar?.relname);
+          const privs = (gs.privileges ?? []).map((p) => p.AccessPriv?.priv_name);
+          if (
+            seqNames.includes("idempotency_keys_id_seq") &&
+            privs.includes("usage") &&
+            grantees.includes("authenticated")
+          ) {
+            grantedIdempotencySeqUsage = true;
+          }
+        }
+
+        if (gs.is_grant && gs.objtype === "OBJECT_TABLE") {
+          expect(grantees).toEqual(["authenticated"]);
+          const privs = (gs.privileges ?? []).map((p) => p.AccessPriv?.priv_name ?? "");
+          expect(privs).not.toContain("delete");
+          expect(privs).not.toContain("truncate");
+          expect(privs).not.toContain("all");
+          for (const obj of gs.objects ?? []) {
+            const rel = obj.RangeVar?.relname ?? "";
+            const set = grantedTablePrivs.get(rel) ?? new Set<string>();
+            for (const priv of privs) set.add(priv);
+            grantedTablePrivs.set(rel, set);
+          }
+        }
+      }
+    }
+
+    expect(revokedAllTablesForAuthenticated).toBe(true);
+    expect(revokedAllSequencesForAuthenticated).toBe(true);
+    expect(grantedIdempotencySeqUsage).toBe(true);
+    expect(droppedOldWritePolicy).toBe(true);
+    expect(doStmtCount).toBe(1);
+
+    expect(createdPolicies).toEqual([
+      { name: "role_provisioning_admin_insert", cmd: "insert" },
+      { name: "role_provisioning_admin_update", cmd: "update" },
+    ]);
+
+    expect([...grantedTablePrivs.keys()].sort()).toHaveLength(27);
+    expect([...(grantedTablePrivs.get("roles") ?? [])].sort()).toEqual(["select"]);
+    expect([...(grantedTablePrivs.get("complaint_audit_history") ?? [])].sort()).toEqual(["select"]);
+    expect([...(grantedTablePrivs.get("admin_audit_history") ?? [])].sort()).toEqual(["select"]);
+    expect([...(grantedTablePrivs.get("complaint_attachments") ?? [])].sort()).toEqual([
+      "insert",
+      "select",
+    ]);
+
+    expect(sql000800).toContain("public.rls_auto_enable()");
+    expect(sql000800).toContain(
+      "REVOKE EXECUTE ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated"
+    );
   });
 });
 
