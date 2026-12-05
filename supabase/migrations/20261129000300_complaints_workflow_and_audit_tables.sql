@@ -198,7 +198,10 @@ CREATE TABLE IF NOT EXISTS public.complaint_clarifications (
   visibility text NOT NULL CHECK (visibility IN ('complainant_and_handlers', 'handlers_only')),
   body text NOT NULL CHECK (pg_catalog.char_length(pg_catalog.btrim(body)) BETWEEN 1 AND 3000),
   in_reply_to_id uuid NULL REFERENCES public.complaint_clarifications(id) ON DELETE RESTRICT,
-  created_at timestamptz NOT NULL DEFAULT pg_catalog.now()
+  created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  CONSTRAINT complaint_clarifications_note_visibility_check CHECK (
+    message_type <> 'handler_note' OR visibility = 'handlers_only'
+  )
 );
 
 CREATE INDEX IF NOT EXISTS idx_complaint_clarifications_complaint_time
@@ -274,7 +277,7 @@ CREATE TABLE IF NOT EXISTS public.notification_outbox (
 
 CREATE INDEX IF NOT EXISTS idx_notification_outbox_worker_poll
   ON public.notification_outbox (delivery_status, next_attempt_at)
-  WHERE delivery_status IN ('pending', 'processing');
+  WHERE delivery_status IN ('pending', 'failed');
 
 CREATE INDEX IF NOT EXISTS idx_notification_outbox_recipient_inbox
   ON public.notification_outbox (recipient_id, read_at, created_at DESC);

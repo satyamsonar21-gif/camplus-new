@@ -83,7 +83,10 @@ export class SupabaseAttachmentRepository implements AttachmentRepositoryPort {
     sniffedMimeType: AllowedAttachmentMime;
     sha256Checksum: string | null;
   }): Promise<void> {
-    const { error } = await this.supabase
+    // Runs strictly server-side after magic-byte verification (ADR-003);
+    // authenticated clients have zero UPDATE privilege on complaint_attachments.
+    const admin = createServiceRoleClient();
+    const { error } = await admin
       .from("complaint_attachments")
       .update({
         upload_status: "verified",
@@ -91,16 +94,19 @@ export class SupabaseAttachmentRepository implements AttachmentRepositoryPort {
         sha256_checksum: input.sha256Checksum,
         verified_at: new Date().toISOString(),
       })
-      .eq("id", input.attachmentId);
+      .eq("id", input.attachmentId)
+      .eq("upload_status", "pending_verification");
 
     if (error) throw mapSupabaseError(error);
   }
 
   async markAttachmentRejected(attachmentId: string): Promise<void> {
-    const { error } = await this.supabase
+    const admin = createServiceRoleClient();
+    const { error } = await admin
       .from("complaint_attachments")
       .update({ upload_status: "rejected" })
-      .eq("id", attachmentId);
+      .eq("id", attachmentId)
+      .eq("upload_status", "pending_verification");
 
     if (error) throw mapSupabaseError(error);
   }

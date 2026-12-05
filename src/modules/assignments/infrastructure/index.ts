@@ -31,27 +31,57 @@ export class SupabaseAssignmentRepository implements AssignmentRepositoryPort {
       .select("role_id, department_id")
       .eq("user_id", userId)
       .is("revoked_at", null)
-      .order("granted_at", { ascending: false })
-      .limit(1);
+      .order("granted_at", { ascending: false });
 
     if (roleErr) throw mapSupabaseError(roleErr);
-    const active = assignments?.[0];
-    if (!active) return null;
+    if (!assignments || assignments.length === 0) return null;
 
-    const { data: roleRow, error: roleLookupErr } = await this.supabase
+    const { data: roleRows, error: roleLookupErr } = await this.supabase
       .from("roles")
-      .select("code")
-      .eq("id", active.role_id)
-      .maybeSingle();
+      .select("id, code")
+      .in(
+        "id",
+        assignments.map((a) => a.role_id)
+      );
 
     if (roleLookupErr) throw mapSupabaseError(roleLookupErr);
-    if (!roleRow) return null;
+    if (!roleRows || roleRows.length === 0) return null;
+
+    const roleById = new Map<string, CampusRole>(
+      roleRows.map((r) => [r.id, r.code])
+    );
+    const handlerPrecedence: Record<CampusRole, number> = {
+      Director: 5,
+      HOD: 4,
+      Faculty: 3,
+      "Institutional Management": 2,
+      Student: 1,
+    };
+
+    let selected:
+      | { readonly role: CampusRole; readonly departmentId: string | null }
+      | null = null;
+    for (const assignment of assignments) {
+      const code = roleById.get(assignment.role_id);
+      if (!code) continue;
+      if (
+        selected === null ||
+        handlerPrecedence[code] > handlerPrecedence[selected.role]
+      ) {
+        selected = {
+          role: code,
+          departmentId: assignment.department_id ?? profile.primary_department_id,
+        };
+      }
+    }
+
+    if (!selected) return null;
 
     return {
       userId: profile.id,
       accountStatus: profile.account_status,
-      role: roleRow.code,
-      departmentId: active.department_id ?? profile.primary_department_id,
+      role: selected.role,
+      departmentId: selected.departmentId,
     };
   }
 

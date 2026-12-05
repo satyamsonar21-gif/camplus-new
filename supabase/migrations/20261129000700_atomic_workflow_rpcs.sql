@@ -15,53 +15,183 @@ SET search_path = ''
 AS $$
 DECLARE
   v_uid uuid;
-  v_is_student_only boolean;
-  v_is_faculty_only boolean;
+  v_is_director boolean;
+  v_is_hod_current boolean;
 BEGIN
   IF current_user = 'service_role' THEN
     RETURN NEW;
   END IF;
 
   v_uid := (select auth.uid());
-  IF v_uid IS NULL THEN
+  IF v_uid IS NULL OR NOT private.can_mutate_complaint(OLD.id) THEN
     RAISE EXCEPTION 'UNAUTHENTICATED_COMPLAINT_MUTATION'
       USING ERRCODE = '42501';
   END IF;
 
-  v_is_student_only := private.has_role('Student')
-    AND NOT private.is_handler_or_authority();
-  v_is_faculty_only := private.has_role('Faculty')
-    AND NOT private.has_role('HOD')
-    AND NOT private.has_role('Director');
+  -- Core content, sensitivity, recurrence provenance, SLA target, and optimistic version
+  -- are immutable for all authenticated clients after complaint submission.
+  IF NEW.title IS DISTINCT FROM OLD.title
+     OR NEW.description IS DISTINCT FROM OLD.description
+     OR NEW.sensitivity_level IS DISTINCT FROM OLD.sensitivity_level
+     OR NEW.recurrence_of_complaint_id IS DISTINCT FROM OLD.recurrence_of_complaint_id
+     OR NEW.sla_due_at IS DISTINCT FROM OLD.sla_due_at
+     OR NEW.version IS DISTINCT FROM OLD.version THEN
+    RAISE EXCEPTION 'COMPLAINT_IMMUTABLE_ATTRIBUTE_FORBIDDEN: Protected complaint fields cannot be modified.'
+      USING ERRCODE = '42501';
+  END IF;
 
-  IF v_is_student_only THEN
-    IF NEW.title IS DISTINCT FROM OLD.title
-       OR NEW.description IS DISTINCT FROM OLD.description
-       OR NEW.department_id IS DISTINCT FROM OLD.department_id
-       OR NEW.category_id IS DISTINCT FROM OLD.category_id
-       OR NEW.priority IS DISTINCT FROM OLD.priority
-       OR NEW.priority_source IS DISTINCT FROM OLD.priority_source
-       OR NEW.sensitivity_level IS DISTINCT FROM OLD.sensitivity_level
-       OR NEW.current_assignee_id IS DISTINCT FROM OLD.current_assignee_id
-       OR NEW.recurrence_of_complaint_id IS DISTINCT FROM OLD.recurrence_of_complaint_id
-       OR NEW.sla_due_at IS DISTINCT FROM OLD.sla_due_at
-       OR NEW.escalation_level IS DISTINCT FROM OLD.escalation_level
-       OR NEW.closed_by IS DISTINCT FROM OLD.closed_by
-       OR NEW.closed_at IS DISTINCT FROM OLD.closed_at THEN
-      RAISE EXCEPTION 'STUDENT_FIELD_MUTATION_FORBIDDEN: Students cannot alter protected complaint attributes.'
+  v_is_director := private.has_role('Director');
+  v_is_hod_current := private.has_department_role('HOD', OLD.department_id);
+
+  -- Only Director or current-department HOD may alter category or override priority
+  IF NEW.priority IS DISTINCT FROM OLD.priority
+     OR NEW.priority_source IS DISTINCT FROM OLD.priority_source
+     OR NEW.category_id IS DISTINCT FROM OLD.category_id THEN
+    IF NOT (v_is_director OR v_is_hod_current) THEN
+      RAISE EXCEPTION 'COMPLAINT_CLASSIFICATION_MUTATION_FORBIDDEN: Only Director or department HOD may alter priority or category.'
         USING ERRCODE = '42501';
     END IF;
-  ELSIF v_is_faculty_only THEN
-    IF NEW.title IS DISTINCT FROM OLD.title
-       OR NEW.description IS DISTINCT FROM OLD.description
-       OR NEW.priority IS DISTINCT FROM OLD.priority
-       OR NEW.priority_source IS DISTINCT FROM OLD.priority_source
-       OR NEW.sensitivity_level IS DISTINCT FROM OLD.sensitivity_level
-       OR NEW.recurrence_of_complaint_id IS DISTINCT FROM OLD.recurrence_of_complaint_id
-       OR NEW.escalation_level IS DISTINCT FROM OLD.escalation_level
-       OR NEW.closed_by IS DISTINCT FROM OLD.closed_by
-       OR NEW.closed_at IS DISTINCT FROM OLD.closed_at THEN
-      RAISE EXCEPTION 'FACULTY_FIELD_MUTATION_FORBIDDEN: Faculty cannot alter restricted governance columns.'
+
+    IF NEW.priority IS DISTINCT FROM OLD.priority THEN
+      IF NEW.priority_source <> 'authority_override'
+         OR NOT EXISTS (
+           SELECT 1
+           FROM public.priority_policies pp
+           WHERE pp.priority_code = NEW.priority
+             AND pp.is_active = true
+             AND (
+               (v_is_director AND 'Director' = ANY(pp.override_role_codes))
+               OR (v_is_hod_current AND 'HOD' = ANY(pp.override_role_codes))
+             )
+         ) THEN
+        RAISE EXCEPTION 'COMPLAINT_PRIORITY_OVERRIDE_FORBIDDEN: Priority override is not authorized by active policy.'
+          USING ERRCODE = '42501';
+      END IF;
+    END IF;
+
+    IF NEW.category_id IS DISTINCT FROM OLD.category_id THEN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM public.complaint_categories c
+        WHERE c.id = NEW.category_id
+          AND c.is_active = true
+      ) THEN
+        RAISE EXCEPTION 'VALIDATION_ERROR: Target category is inactive or does not exist.'
+          USING ERRCODE = '23514';
+      END IF;
+    END IF;
+  END IF;
+
+  -- Department changes are strictly coupled to a verified Forwarded transition
+  IF NEW.department_id IS DISTINCT FROM OLD.department_id THEN
+    IF NEW.status <> 'Forwarded'::public.complaint_status_enum
+       OR NEW.status IS NOT DISTINCT FROM OLD.status
+       OR NEW.current_assignee_id IS NOT NULL
+       OR NOT EXISTS (
+         SELECT 1
+         FROM public.complaint_forwards cf
+         WHERE cf.complaint_id = OLD.id
+           AND cf.from_department_id = OLD.department_id
+           AND cf.to_department_id = NEW.department_id
+           AND cf.forwarded_by = v_uid
+           AND cf.forwarded_at >= pg_catalog.now() - interval '1 minute'
+       ) THEN
+      RAISE EXCEPTION 'COMPLAINT_DEPARTMENT_MUTATION_FORBIDDEN: Department transfers require the atomic forwarding workflow.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  -- Assignee changes are strictly coupled to active assignment or clearing during forward
+  IF NEW.current_assignee_id IS DISTINCT FROM OLD.current_assignee_id THEN
+    IF NOT (
+      (
+        NEW.status = 'Forwarded'::public.complaint_status_enum
+        AND NEW.current_assignee_id IS NULL
+        AND NEW.department_id IS DISTINCT FROM OLD.department_id
+      )
+      OR (
+        NEW.status = 'Assigned'::public.complaint_status_enum
+        AND NEW.current_assignee_id IS NOT NULL
+        AND (v_is_director OR v_is_hod_current)
+        AND EXISTS (
+          SELECT 1
+          FROM public.complaint_assignments ca
+          WHERE ca.complaint_id = OLD.id
+            AND ca.is_current = true
+            AND ca.assigned_to = NEW.current_assignee_id
+            AND ca.assigned_by = v_uid
+        )
+      )
+    ) THEN
+      RAISE EXCEPTION 'COMPLAINT_ASSIGNEE_MUTATION_FORBIDDEN: Assignee changes require the atomic assignment workflow.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  -- Escalation level changes are strictly coupled to an inserted manual escalation event
+  IF NEW.escalation_level IS DISTINCT FROM OLD.escalation_level THEN
+    IF NEW.status <> 'Escalated'::public.complaint_status_enum
+       OR NEW.escalation_level <> (OLD.escalation_level + 1)
+       OR NOT EXISTS (
+         SELECT 1
+         FROM public.complaint_escalations ce
+         WHERE ce.complaint_id = OLD.id
+           AND ce.escalation_level = NEW.escalation_level
+           AND ce.trigger_type = 'manual'
+           AND ce.triggered_by = v_uid
+       ) THEN
+      RAISE EXCEPTION 'COMPLAINT_ESCALATION_MUTATION_FORBIDDEN: Escalation level cannot be mutated outside the escalation workflow.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  -- Resolution fields may only be set on Resolved transition by a handler/authority or cleared on dispute
+  IF NEW.resolved_at IS DISTINCT FROM OLD.resolved_at
+     OR NEW.resolved_by IS DISTINCT FROM OLD.resolved_by
+     OR NEW.resolution_summary IS DISTINCT FROM OLD.resolution_summary THEN
+    IF NEW.status IS NOT DISTINCT FROM OLD.status THEN
+      RAISE EXCEPTION 'COMPLAINT_RESOLUTION_MUTATION_FORBIDDEN: Resolution metadata cannot be edited without an authorized status transition.'
+        USING ERRCODE = '42501';
+    END IF;
+
+    IF NOT (
+      (
+        NEW.status = 'Resolved'::public.complaint_status_enum
+        AND private.is_handler_or_authority()
+        AND NEW.resolved_by = v_uid
+        AND NEW.resolved_at IS NOT NULL
+      )
+      OR (
+        OLD.status = 'Resolved'::public.complaint_status_enum
+        AND NEW.status IN ('In progress'::public.complaint_status_enum, 'Under review'::public.complaint_status_enum)
+        AND NEW.resolved_at IS NULL
+        AND NEW.resolved_by IS NULL
+        AND NEW.resolution_summary IS NULL
+      )
+    ) THEN
+      RAISE EXCEPTION 'COMPLAINT_RESOLUTION_MUTATION_FORBIDDEN: Invalid resolution field update.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  -- Closure metadata may only be set when transitioning to Closed
+  IF NEW.closed_by IS DISTINCT FROM OLD.closed_by
+     OR NEW.closed_at IS DISTINCT FROM OLD.closed_at THEN
+    IF NEW.status <> 'Closed'::public.complaint_status_enum
+       OR NEW.status IS NOT DISTINCT FROM OLD.status
+       OR NEW.closed_by IS DISTINCT FROM v_uid
+       OR NEW.closed_at IS NULL THEN
+      RAISE EXCEPTION 'COMPLAINT_CLOSURE_MUTATION_FORBIDDEN: Closure fields require transitioning to Closed.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  -- SLA pause timers may only advance as part of a status change
+  IF NEW.sla_paused_at IS DISTINCT FROM OLD.sla_paused_at
+     OR NEW.sla_paused_total_seconds IS DISTINCT FROM OLD.sla_paused_total_seconds THEN
+    IF NEW.status IS NOT DISTINCT FROM OLD.status
+       OR NEW.sla_paused_total_seconds < OLD.sla_paused_total_seconds THEN
+      RAISE EXCEPTION 'COMPLAINT_SLA_MUTATION_FORBIDDEN: SLA pause timers cannot be directly tampered.'
         USING ERRCODE = '42501';
     END IF;
   END IF;
@@ -305,6 +435,11 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  IF NOT private.can_mutate_complaint(p_complaint_id) THEN
+    RAISE EXCEPTION 'FORBIDDEN: Caller lacks mutation authority in the current complaint department.'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF v_complaint.status = 'Closed'::public.complaint_status_enum THEN
     RAISE EXCEPTION 'IMMUTABLE_CLOSED_COMPLAINT: Closed complaints cannot be transitioned.'
       USING ERRCODE = '23514';
@@ -320,11 +455,38 @@ BEGIN
   FROM public.workflow_transition_policies wtp
   JOIN public.roles r ON r.id = wtp.allowed_role_id
   JOIN public.user_role_assignments ura ON ura.role_id = wtp.allowed_role_id
+  JOIN public.user_profiles up ON up.id = ura.user_id
   WHERE ura.user_id = v_uid
     AND ura.revoked_at IS NULL
+    AND up.account_status = 'active'
     AND wtp.is_active = true
     AND wtp.from_status = v_complaint.status
     AND wtp.to_status = p_to_status
+    AND r.code <> 'Institutional Management'
+    AND (
+      r.code <> 'Student'
+      OR v_complaint.creator_id = v_uid
+    )
+    AND (
+      r.code <> 'HOD'
+      OR ura.department_id = v_complaint.department_id
+    )
+    AND (
+      r.code <> 'Faculty'
+      OR v_complaint.current_assignee_id = v_uid
+      OR (
+        v_complaint.sensitivity_level = 'standard'
+        AND ura.department_id = v_complaint.department_id
+      )
+    )
+  ORDER BY
+    CASE r.code
+      WHEN 'Director' THEN 1
+      WHEN 'HOD' THEN 2
+      WHEN 'Faculty' THEN 3
+      WHEN 'Student' THEN 4
+      ELSE 5
+    END
   LIMIT 1;
 
   IF NOT FOUND THEN
@@ -468,15 +630,6 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  IF p_to_status IN (
-    'Assigned'::public.complaint_status_enum,
-    'Forwarded'::public.complaint_status_enum,
-    'Escalated'::public.complaint_status_enum
-  ) THEN
-    RAISE EXCEPTION 'VALIDATION_ERROR: Use dedicated assignment, forwarding, or escalation workflows for % transitions.', p_to_status
-      USING ERRCODE = '23514';
-  END IF;
-
   IF p_reason IS NULL OR pg_catalog.length(pg_catalog.btrim(p_reason)) = 0 THEN
     RAISE EXCEPTION 'VALIDATION_ERROR: Assignment requires a non-empty reason.'
       USING ERRCODE = '23514';
@@ -490,6 +643,11 @@ BEGIN
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'NOT_FOUND_OR_FORBIDDEN: Complaint not accessible.'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT private.can_mutate_complaint(p_complaint_id) THEN
+    RAISE EXCEPTION 'FORBIDDEN: Caller lacks mutation authority in the current complaint department.'
       USING ERRCODE = '42501';
   END IF;
 
@@ -511,25 +669,27 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  SELECT up.id, up.account_status, r.code AS role_code, ura.department_id
-  INTO v_target
-  FROM public.user_profiles up
-  JOIN public.user_role_assignments ura ON ura.user_id = up.id AND ura.revoked_at IS NULL
-  JOIN public.roles r ON r.id = ura.role_id
-  WHERE up.id = p_target_assignee_id
-    AND up.account_status = 'active'
-    AND r.code IN ('Faculty', 'HOD', 'Director')
-  ORDER BY ura.granted_at DESC
-  LIMIT 1;
+  IF private.has_role('Director') THEN
+    SELECT up.id, up.account_status, r.code AS role_code, ura.department_id
+    INTO v_target
+    FROM public.user_profiles up
+    JOIN public.user_role_assignments ura ON ura.user_id = up.id AND ura.revoked_at IS NULL
+    JOIN public.roles r ON r.id = ura.role_id
+    WHERE up.id = p_target_assignee_id
+      AND up.account_status = 'active'
+      AND r.code IN ('Faculty', 'HOD', 'Director')
+    ORDER BY ura.granted_at DESC
+    LIMIT 1;
 
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'VALIDATION_ERROR: Target assignee is not an active authorized handler.'
-      USING ERRCODE = '23514';
-  END IF;
-
-  IF NOT private.has_role('Director') AND v_target.department_id IS DISTINCT FROM v_complaint.department_id THEN
-    RAISE EXCEPTION 'FORBIDDEN: HOD can only assign complaints to handlers within the complaint department.'
-      USING ERRCODE = '42501';
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'VALIDATION_ERROR: Target assignee is not an active authorized handler.'
+        USING ERRCODE = '23514';
+    END IF;
+  ELSE
+    IF NOT private.is_active_handler_in_department(p_target_assignee_id, v_complaint.department_id) THEN
+      RAISE EXCEPTION 'VALIDATION_ERROR: Target assignee is not an active authorized handler in the complaint department.'
+        USING ERRCODE = '23514';
+    END IF;
   END IF;
 
   UPDATE public.complaint_assignments
@@ -601,15 +761,6 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  IF p_to_status IN (
-    'Assigned'::public.complaint_status_enum,
-    'Forwarded'::public.complaint_status_enum,
-    'Escalated'::public.complaint_status_enum
-  ) THEN
-    RAISE EXCEPTION 'VALIDATION_ERROR: Use dedicated assignment, forwarding, or escalation workflows for % transitions.', p_to_status
-      USING ERRCODE = '23514';
-  END IF;
-
   IF p_reason IS NULL OR pg_catalog.length(pg_catalog.btrim(p_reason)) = 0 THEN
     RAISE EXCEPTION 'VALIDATION_ERROR: Forwarding requires a non-empty reason.'
       USING ERRCODE = '23514';
@@ -626,6 +777,11 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  IF NOT private.can_mutate_complaint(p_complaint_id) THEN
+    RAISE EXCEPTION 'FORBIDDEN: Caller lacks mutation authority in the current complaint department.'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF v_complaint.status = 'Closed'::public.complaint_status_enum THEN
     RAISE EXCEPTION 'IMMUTABLE_CLOSED_COMPLAINT: Cannot forward closed complaint.'
       USING ERRCODE = '23514';
@@ -634,6 +790,44 @@ BEGIN
   IF v_complaint.version <> p_expected_version THEN
     RAISE EXCEPTION 'CONFLICT_STALE_VERSION: Expected version %, found %.', p_expected_version, v_complaint.version
       USING ERRCODE = '40001';
+  END IF;
+
+  IF NOT (
+    private.has_role('Director')
+    OR private.has_department_role('HOD', v_complaint.department_id)
+    OR private.has_department_role('Faculty', v_complaint.department_id)
+  ) THEN
+    RAISE EXCEPTION 'FORBIDDEN: Caller is not authorized to forward complaints for this department.'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.workflow_transition_policies wtp
+    JOIN public.roles r ON r.id = wtp.allowed_role_id
+    JOIN public.user_role_assignments ura ON ura.role_id = r.id
+    JOIN public.user_profiles up ON up.id = ura.user_id
+    WHERE ura.user_id = v_uid
+      AND ura.revoked_at IS NULL
+      AND up.account_status = 'active'
+      AND wtp.is_active = true
+      AND wtp.from_status = v_complaint.status
+      AND wtp.to_status = 'Forwarded'::public.complaint_status_enum
+      AND (
+        r.code = 'Director'
+        OR (r.code = 'HOD' AND ura.department_id = v_complaint.department_id)
+        OR (
+          r.code = 'Faculty'
+          AND ura.department_id = v_complaint.department_id
+          AND (
+            v_complaint.current_assignee_id = v_uid
+            OR v_complaint.sensitivity_level = 'standard'
+          )
+        )
+      )
+  ) THEN
+    RAISE EXCEPTION 'WORKFLOW_TRANSITION_NOT_PERMITTED: Forwarding from % is not permitted under active institutional workflow policy.', v_complaint.status
+      USING ERRCODE = '42501';
   END IF;
 
   IF v_complaint.department_id = p_to_department_id THEN
@@ -735,6 +929,11 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  IF NOT private.can_mutate_complaint(p_complaint_id) THEN
+    RAISE EXCEPTION 'FORBIDDEN: Caller lacks mutation authority in the current complaint department.'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF v_complaint.status IN ('Resolved'::public.complaint_status_enum, 'Closed'::public.complaint_status_enum) THEN
     RAISE EXCEPTION 'INVALID_STATE_TRANSITION: Cannot escalate complaint in % state.', v_complaint.status
       USING ERRCODE = '23514';
@@ -743,6 +942,16 @@ BEGIN
   IF v_complaint.version <> p_expected_version THEN
     RAISE EXCEPTION 'CONFLICT_STALE_VERSION: Expected version %, found %.', p_expected_version, v_complaint.version
       USING ERRCODE = '40001';
+  END IF;
+
+  IF p_target_department_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1
+    FROM public.departments d
+    WHERE d.id = p_target_department_id
+      AND d.is_active = true
+  ) THEN
+    RAISE EXCEPTION 'VALIDATION_ERROR: Escalation target department is inactive or does not exist.'
+      USING ERRCODE = '23514';
   END IF;
 
   SELECT id, code
@@ -831,15 +1040,6 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  IF p_to_status IN (
-    'Assigned'::public.complaint_status_enum,
-    'Forwarded'::public.complaint_status_enum,
-    'Escalated'::public.complaint_status_enum
-  ) THEN
-    RAISE EXCEPTION 'VALIDATION_ERROR: Use dedicated assignment, forwarding, or escalation workflows for % transitions.', p_to_status
-      USING ERRCODE = '23514';
-  END IF;
-
   IF p_body IS NULL OR pg_catalog.length(pg_catalog.btrim(p_body)) = 0 THEN
     RAISE EXCEPTION 'VALIDATION_ERROR: Clarification body cannot be empty.'
       USING ERRCODE = '23514';
@@ -856,6 +1056,11 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  IF NOT private.can_mutate_complaint(p_complaint_id) THEN
+    RAISE EXCEPTION 'FORBIDDEN: Caller lacks mutation authority in the current complaint department.'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF v_complaint.status = 'Closed'::public.complaint_status_enum THEN
     RAISE EXCEPTION 'IMMUTABLE_CLOSED_COMPLAINT: Closed complaints cannot receive clarifications.'
       USING ERRCODE = '23514';
@@ -866,13 +1071,36 @@ BEGIN
       USING ERRCODE = '40001';
   END IF;
 
+  IF p_in_reply_to_id IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.complaint_clarifications cc
+      WHERE cc.id = p_in_reply_to_id
+        AND cc.complaint_id = p_complaint_id
+    ) THEN
+      RAISE EXCEPTION 'VALIDATION_ERROR: Referenced parent clarification does not belong to complaint %.', p_complaint_id
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
   SELECT r.code
   INTO v_role_code
   FROM public.user_role_assignments ura
   JOIN public.roles r ON r.id = ura.role_id
+  JOIN public.user_profiles up ON up.id = ura.user_id
   WHERE ura.user_id = v_uid
     AND ura.revoked_at IS NULL
-  ORDER BY ura.granted_at DESC
+    AND up.account_status = 'active'
+  ORDER BY
+    CASE r.code
+      WHEN 'Institutional Management' THEN 1
+      WHEN 'Director' THEN 2
+      WHEN 'HOD' THEN 3
+      WHEN 'Faculty' THEN 4
+      WHEN 'Student' THEN 5
+      ELSE 6
+    END,
+    ura.granted_at DESC
   LIMIT 1;
 
   IF v_role_code = 'Student' THEN
@@ -983,6 +1211,7 @@ DECLARE
   v_role record;
   v_dept record;
   v_target record;
+  v_req record;
   v_granted_at timestamptz;
 BEGIN
   v_uid := (select auth.uid());
@@ -1022,7 +1251,7 @@ BEGIN
     END IF;
   END IF;
 
-  SELECT id
+  SELECT id, email
   INTO v_target
   FROM public.user_profiles
   WHERE id = p_target_user_id
@@ -1031,6 +1260,41 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'NOT_FOUND: Target user profile does not exist.'
       USING ERRCODE = '23503';
+  END IF;
+
+  IF p_request_id IS NOT NULL THEN
+    SELECT id, target_email, target_user_id, requested_role_id, department_id, status
+    INTO v_req
+    FROM public.role_provisioning_requests
+    WHERE id = p_request_id
+    FOR UPDATE;
+
+    IF NOT FOUND OR v_req.status <> 'pending' THEN
+      RAISE EXCEPTION 'VALIDATION_ERROR: Provisioning request is missing or no longer pending.'
+        USING ERRCODE = '23514';
+    END IF;
+
+    IF pg_catalog.lower(pg_catalog.btrim(v_req.target_email)) IS DISTINCT FROM pg_catalog.lower(pg_catalog.btrim(v_target.email))
+       OR v_req.requested_role_id IS DISTINCT FROM v_role.id
+       OR (v_req.target_user_id IS NOT NULL AND v_req.target_user_id IS DISTINCT FROM p_target_user_id)
+       OR (v_req.department_id IS NOT NULL AND v_req.department_id IS DISTINCT FROM p_department_id) THEN
+      RAISE EXCEPTION 'VALIDATION_ERROR: Provisioning request metadata does not match target user, role, or department.'
+        USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  IF p_role_code <> 'Student' THEN
+    UPDATE public.user_role_assignments ura
+    SET
+      revoked_at = pg_catalog.now(),
+      revoked_by = v_uid,
+      revocation_reason = 'Superseded by privileged institutional role provisioning (' || p_role_code || ')'
+    FROM public.roles r
+    WHERE ura.role_id = r.id
+      AND ura.user_id = p_target_user_id
+      AND ura.revoked_at IS NULL
+      AND r.code = 'Student'
+      AND ura.is_bootstrap_student = true;
   END IF;
 
   UPDATE public.user_profiles
@@ -1061,6 +1325,7 @@ BEGIN
     UPDATE public.role_provisioning_requests
     SET
       status = 'approved',
+      target_user_id = p_target_user_id,
       reviewed_by = v_uid,
       reviewed_at = pg_catalog.now()
     WHERE id = p_request_id

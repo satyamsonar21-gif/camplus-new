@@ -123,17 +123,83 @@ AS $$
     );
 $$;
 
+CREATE OR REPLACE FUNCTION private.can_mutate_complaint(p_complaint_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT private.is_active_account()
+    AND EXISTS (
+      SELECT 1
+      FROM public.complaints c
+      WHERE c.id = p_complaint_id
+        AND c.status <> 'Closed'::public.complaint_status_enum
+        AND NOT private.has_role('Institutional Management')
+        AND (
+          c.creator_id = (select auth.uid())
+          OR c.current_assignee_id = (select auth.uid())
+          OR (
+            c.sensitivity_level = 'standard'
+            AND private.has_department_role('Faculty', c.department_id)
+          )
+          OR (
+            c.sensitivity_level <> 'restricted_confidential'
+            AND private.has_department_role('HOD', c.department_id)
+          )
+          OR private.has_role('Director')
+        )
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION private.is_active_handler_in_department(
+  p_user_id uuid,
+  p_department_id uuid
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT private.is_active_account()
+    AND p_user_id IS NOT NULL
+    AND p_department_id IS NOT NULL
+    AND (
+      private.has_role('Director')
+      OR private.has_department_role('HOD', p_department_id)
+    )
+    AND EXISTS (
+      SELECT 1
+      FROM public.user_profiles up
+      JOIN public.user_role_assignments ura
+        ON ura.user_id = up.id
+      JOIN public.roles r
+        ON r.id = ura.role_id
+      WHERE up.id = p_user_id
+        AND up.account_status = 'active'
+        AND ura.revoked_at IS NULL
+        AND ura.department_id = p_department_id
+        AND r.code IN ('Faculty', 'HOD', 'Director')
+    );
+$$;
+
 REVOKE ALL ON FUNCTION private.is_active_account() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION private.has_role(text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION private.has_department_role(text, uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION private.is_handler_or_authority() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION private.can_read_complaint(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION private.can_mutate_complaint(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION private.is_active_handler_in_department(uuid, uuid) FROM PUBLIC, anon;
 
 GRANT EXECUTE ON FUNCTION private.is_active_account() TO authenticated;
 GRANT EXECUTE ON FUNCTION private.has_role(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.has_department_role(text, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.is_handler_or_authority() TO authenticated;
 GRANT EXECUTE ON FUNCTION private.can_read_complaint(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION private.can_mutate_complaint(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION private.is_active_handler_in_department(uuid, uuid) TO authenticated;
 
 -- =============================================================================
 -- 2. Complaint Tracking Ref, Recurrence & Immutability Triggers
@@ -234,8 +300,16 @@ SET search_path = ''
 AS $$
 DECLARE
   v_uid uuid;
+  v_policy record;
 BEGIN
   v_uid := (select auth.uid());
+
+  IF current_user <> 'service_role' THEN
+    IF v_uid IS NULL OR NOT private.can_mutate_complaint(OLD.id) THEN
+      RAISE EXCEPTION 'WORKFLOW_TRANSITION_NOT_PERMITTED: Caller lacks mutation scope in current complaint department.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
 
   IF NEW.status IS DISTINCT FROM OLD.status THEN
     IF OLD.status = 'Submitted'::public.complaint_status_enum
@@ -245,22 +319,118 @@ BEGIN
     END IF;
 
     IF current_user <> 'service_role' THEN
-      IF v_uid IS NULL OR NOT EXISTS (
-        SELECT 1
-        FROM public.workflow_transition_policies wtp
-        JOIN public.user_role_assignments ura
-          ON ura.role_id = wtp.allowed_role_id
-        JOIN public.user_profiles up
-          ON up.id = ura.user_id
-        WHERE ura.user_id = v_uid
-          AND ura.revoked_at IS NULL
-          AND up.account_status = 'active'
-          AND wtp.is_active = true
-          AND wtp.from_status = OLD.status
-          AND wtp.to_status = NEW.status
-      ) THEN
+      IF NEW.status = 'Assigned'::public.complaint_status_enum THEN
+        IF NEW.current_assignee_id IS NULL
+           OR NOT (
+             private.has_role('Director')
+             OR private.has_department_role('HOD', OLD.department_id)
+           )
+           OR NOT EXISTS (
+             SELECT 1
+             FROM public.complaint_assignments ca
+             WHERE ca.complaint_id = OLD.id
+               AND ca.is_current = true
+               AND ca.assigned_to = NEW.current_assignee_id
+               AND ca.assigned_by = v_uid
+           ) THEN
+          RAISE EXCEPTION 'WORKFLOW_TRANSITION_NOT_PERMITTED: Assigned status requires a valid active assignment workflow record.'
+            USING ERRCODE = '42501';
+        END IF;
+      ELSIF NEW.status = 'Forwarded'::public.complaint_status_enum THEN
+        IF NEW.department_id IS NOT DISTINCT FROM OLD.department_id
+           OR NEW.current_assignee_id IS NOT NULL
+           OR NOT EXISTS (
+             SELECT 1
+             FROM public.complaint_forwards cf
+             WHERE cf.complaint_id = OLD.id
+               AND cf.from_department_id = OLD.department_id
+               AND cf.to_department_id = NEW.department_id
+               AND cf.forwarded_by = v_uid
+               AND cf.forwarded_at >= pg_catalog.now() - interval '1 minute'
+           ) THEN
+          RAISE EXCEPTION 'WORKFLOW_TRANSITION_NOT_PERMITTED: Forwarded status requires a valid forwarding workflow record.'
+            USING ERRCODE = '42501';
+        END IF;
+      ELSIF NEW.status = 'Escalated'::public.complaint_status_enum THEN
+        IF NEW.escalation_level <> (OLD.escalation_level + 1)
+           OR NOT EXISTS (
+             SELECT 1
+             FROM public.complaint_escalations ce
+             WHERE ce.complaint_id = OLD.id
+               AND ce.escalation_level = NEW.escalation_level
+               AND ce.trigger_type = 'manual'
+               AND ce.triggered_by = v_uid
+           ) THEN
+          RAISE EXCEPTION 'WORKFLOW_TRANSITION_NOT_PERMITTED: Escalated status requires a valid escalation workflow record.'
+            USING ERRCODE = '42501';
+        END IF;
+      END IF;
+
+      SELECT wtp.*, r.code AS role_code
+      INTO v_policy
+      FROM public.workflow_transition_policies wtp
+      JOIN public.roles r
+        ON r.id = wtp.allowed_role_id
+      JOIN public.user_role_assignments ura
+        ON ura.role_id = wtp.allowed_role_id
+      JOIN public.user_profiles up
+        ON up.id = ura.user_id
+      WHERE ura.user_id = v_uid
+        AND ura.revoked_at IS NULL
+        AND up.account_status = 'active'
+        AND wtp.is_active = true
+        AND wtp.from_status = OLD.status
+        AND wtp.to_status = NEW.status
+        AND r.code <> 'Institutional Management'
+        AND (
+          r.code <> 'Student'
+          OR OLD.creator_id = v_uid
+        )
+        AND (
+          r.code <> 'HOD'
+          OR ura.department_id = OLD.department_id
+        )
+        AND (
+          r.code <> 'Faculty'
+          OR OLD.current_assignee_id = v_uid
+          OR (
+            OLD.sensitivity_level = 'standard'
+            AND ura.department_id = OLD.department_id
+          )
+        )
+      ORDER BY
+        CASE r.code
+          WHEN 'Director' THEN 1
+          WHEN 'HOD' THEN 2
+          WHEN 'Faculty' THEN 3
+          WHEN 'Student' THEN 4
+          ELSE 5
+        END
+      LIMIT 1;
+
+      IF NOT FOUND THEN
         RAISE EXCEPTION 'WORKFLOW_TRANSITION_NOT_PERMITTED: Transition from % to % is not authorized under active policy.', OLD.status, NEW.status
           USING ERRCODE = '42501';
+      END IF;
+
+      IF v_policy.requires_resolution_summary
+         AND (
+           NEW.resolution_summary IS NULL
+           OR pg_catalog.length(pg_catalog.btrim(NEW.resolution_summary)) = 0
+         ) THEN
+        RAISE EXCEPTION 'VALIDATION_ERROR: Transition to % requires a non-empty resolution summary.', NEW.status
+          USING ERRCODE = '23514';
+      END IF;
+
+      IF OLD.status = 'Resolved'::public.complaint_status_enum
+         AND NEW.status IN ('In progress'::public.complaint_status_enum, 'Under review'::public.complaint_status_enum)
+         AND v_policy.role_code = 'Student'
+         AND v_policy.dispute_window_hours IS NOT NULL THEN
+        IF OLD.resolved_at IS NULL
+           OR pg_catalog.now() > (OLD.resolved_at + pg_catalog.make_interval(hours => v_policy.dispute_window_hours)) THEN
+          RAISE EXCEPTION 'DISPUTE_WINDOW_EXPIRED: Pre-closure dispute window has expired.'
+            USING ERRCODE = '42501';
+        END IF;
       END IF;
     END IF;
 
@@ -614,13 +784,21 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  IF current_user <> 'service_role' AND NOT private.has_role('Institutional Management') THEN
-    IF NEW.email IS DISTINCT FROM OLD.email
-       OR NEW.account_status IS DISTINCT FROM OLD.account_status
-       OR NEW.primary_department_id IS DISTINCT FROM OLD.primary_department_id
-       OR NEW.institutional_code IS DISTINCT FROM OLD.institutional_code THEN
-      RAISE EXCEPTION 'PROFILE_PRIVILEGE_FIELD_PROTECTED: Only Institutional Management may alter account status or department.'
-        USING ERRCODE = '42501';
+  IF current_user <> 'service_role' THEN
+    IF NEW.id IS DISTINCT FROM OLD.id
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+      RAISE EXCEPTION 'PROFILE_IMMUTABLE_IDENTITY_FIELD: Profile id and created_at cannot be modified.'
+        USING ERRCODE = '23514';
+    END IF;
+
+    IF NOT private.has_role('Institutional Management') THEN
+      IF NEW.email IS DISTINCT FROM OLD.email
+         OR NEW.account_status IS DISTINCT FROM OLD.account_status
+         OR NEW.primary_department_id IS DISTINCT FROM OLD.primary_department_id
+         OR NEW.institutional_code IS DISTINCT FROM OLD.institutional_code THEN
+        RAISE EXCEPTION 'PROFILE_PRIVILEGE_FIELD_PROTECTED: Only Institutional Management may alter account status or department.'
+          USING ERRCODE = '42501';
+      END IF;
     END IF;
   END IF;
   NEW.updated_at := pg_catalog.now();

@@ -66,17 +66,39 @@ export class SupabaseIdentityRepository implements IdentityRepositoryPort {
       (roles ?? []).map((r) => [r.id, r.code])
     );
 
+    const rolePrecedence: Record<CampusRole, number> = {
+      "Institutional Management": 5,
+      Director: 4,
+      HOD: 3,
+      Faculty: 2,
+      Student: 1,
+    };
+
+    const resolvedAssignments = (assignments ?? [])
+      .map((assignment) => ({
+        role: roleById.get(assignment.role_id),
+        departmentId: assignment.department_id,
+        grantedAt: assignment.granted_at,
+      }))
+      .filter(
+        (
+          entry
+        ): entry is {
+          role: CampusRole;
+          departmentId: string | null;
+          grantedAt: string;
+        } => entry.role !== undefined
+      )
+      .sort((a, b) => rolePrecedence[b.role] - rolePrecedence[a.role]);
+
     const activeRoles: CampusRole[] = [];
     let primaryDepartmentId = profile.primary_department_id;
-    for (const assignment of assignments ?? []) {
-      const code = roleById.get(assignment.role_id);
-      if (code) {
-        if (!activeRoles.includes(code)) {
-          activeRoles.push(code);
-        }
-        if (primaryDepartmentId === null && assignment.department_id) {
-          primaryDepartmentId = assignment.department_id;
-        }
+    for (const assignment of resolvedAssignments) {
+      if (!activeRoles.includes(assignment.role)) {
+        activeRoles.push(assignment.role);
+      }
+      if (primaryDepartmentId === null && assignment.departmentId) {
+        primaryDepartmentId = assignment.departmentId;
       }
     }
 

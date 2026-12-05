@@ -153,7 +153,11 @@ CREATE TABLE IF NOT EXISTS public.approved_identity_domains (
   updated_by uuid NULL REFERENCES public.user_profiles(id) ON DELETE RESTRICT,
   created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
   updated_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
-  CONSTRAINT approved_identity_domains_domain_unique UNIQUE (email_domain)
+  CONSTRAINT approved_identity_domains_domain_unique UNIQUE (email_domain),
+  CONSTRAINT approved_identity_domains_lowercase_check CHECK (
+    email_domain = pg_catalog.lower(pg_catalog.btrim(email_domain))
+    AND pg_catalog.char_length(email_domain) > 0
+  )
 );
 
 -- Priority policy configuration (OD-PRD-02, BR-011)
@@ -174,6 +178,10 @@ CREATE TABLE IF NOT EXISTS public.priority_policies (
 
 CREATE INDEX IF NOT EXISTS idx_priority_policies_active
   ON public.priority_policies (is_active, sort_order);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_priority_policies_single_default
+  ON public.priority_policies (is_default)
+  WHERE is_default = true AND is_active = true;
 
 -- Workflow transition policy configuration (OD-PRD-03, OD-PRD-10)
 CREATE TABLE IF NOT EXISTS public.workflow_transition_policies (

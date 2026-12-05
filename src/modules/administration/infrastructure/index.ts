@@ -237,6 +237,16 @@ export class SupabaseAdministrationRepository
   ): Promise<Record<string, unknown>> {
     switch (input.kind) {
       case "priority_policy": {
+        if (input.isDefault && input.isActive) {
+          const { error: resetErr } = await this.supabase
+            .from("priority_policies")
+            .update({ is_default: false, updated_by: actorId })
+            .neq("priority_code", input.priorityCode)
+            .eq("is_default", true)
+            .eq("is_active", true);
+          if (resetErr) throw mapSupabaseError(resetErr);
+        }
+
         const { data, error } = await this.supabase
           .from("priority_policies")
           .upsert(
@@ -266,59 +276,109 @@ export class SupabaseAdministrationRepository
           .single();
         if (roleErr) throw mapSupabaseError(roleErr);
 
-        const { data, error } = await this.supabase
-          .from("workflow_transition_policies")
-          .upsert({
-            ...(input.id ? { id: input.id } : {}),
-            from_status: input.fromStatus,
-            to_status: input.toStatus,
-            allowed_role_id: roleRow.id,
-            requires_reason: input.requiresReason,
-            requires_assignee: input.requiresAssignee,
-            requires_target_department: input.requiresTargetDepartment,
-            requires_resolution_summary: input.requiresResolutionSummary,
-            dispute_window_hours: input.disputeWindowHours,
-            is_active: input.isActive,
-            updated_by: actorId,
-          })
-          .select("*")
-          .single();
+        const payload = {
+          from_status: input.fromStatus,
+          to_status: input.toStatus,
+          allowed_role_id: roleRow.id,
+          requires_reason: input.requiresReason,
+          requires_assignee: input.requiresAssignee,
+          requires_target_department: input.requiresTargetDepartment,
+          requires_resolution_summary: input.requiresResolutionSummary,
+          dispute_window_hours: input.disputeWindowHours,
+          is_active: input.isActive,
+          updated_by: actorId,
+        };
+
+        let existingId = input.id;
+        if (!existingId && input.isActive) {
+          const { data: existing, error: findErr } = await this.supabase
+            .from("workflow_transition_policies")
+            .select("id")
+            .eq("from_status", input.fromStatus)
+            .eq("to_status", input.toStatus)
+            .eq("allowed_role_id", roleRow.id)
+            .eq("is_active", true)
+            .maybeSingle();
+          if (findErr) throw mapSupabaseError(findErr);
+          existingId = existing?.id;
+        }
+
+        const query = existingId
+          ? this.supabase
+              .from("workflow_transition_policies")
+              .update(payload)
+              .eq("id", existingId)
+          : this.supabase.from("workflow_transition_policies").insert(payload);
+
+        const { data, error } = await query.select("*").single();
         if (error) throw mapSupabaseError(error);
         return data;
       }
       case "sla_policy": {
-        const { data, error } = await this.supabase
-          .from("sla_policies")
-          .upsert({
-            ...(input.id ? { id: input.id } : {}),
-            category_id: input.categoryId,
-            priority_code: input.priorityCode,
-            first_response_minutes: input.firstResponseMinutes,
-            resolution_target_minutes: input.resolutionTargetMinutes,
-            pause_on_statuses: input.pauseOnStatuses,
-            is_active: input.isActive,
-            updated_by: actorId,
-          })
-          .select("*")
-          .single();
+        const payload = {
+          category_id: input.categoryId,
+          priority_code: input.priorityCode,
+          first_response_minutes: input.firstResponseMinutes,
+          resolution_target_minutes: input.resolutionTargetMinutes,
+          pause_on_statuses: input.pauseOnStatuses,
+          is_active: input.isActive,
+          updated_by: actorId,
+        };
+
+        let existingId = input.id;
+        if (!existingId && input.isActive) {
+          let lookup = this.supabase
+            .from("sla_policies")
+            .select("id")
+            .eq("priority_code", input.priorityCode)
+            .eq("is_active", true);
+          lookup = input.categoryId
+            ? lookup.eq("category_id", input.categoryId)
+            : lookup.is("category_id", null);
+          const { data: existing, error: findErr } = await lookup.maybeSingle();
+          if (findErr) throw mapSupabaseError(findErr);
+          existingId = existing?.id;
+        }
+
+        const query = existingId
+          ? this.supabase.from("sla_policies").update(payload).eq("id", existingId)
+          : this.supabase.from("sla_policies").insert(payload);
+
+        const { data, error } = await query.select("*").single();
         if (error) throw mapSupabaseError(error);
         return data;
       }
       case "business_hours": {
-        const { data, error } = await this.supabase
-          .from("institutional_business_hours")
-          .upsert({
-            ...(input.id ? { id: input.id } : {}),
-            day_of_week: input.dayOfWeek,
-            is_working_day: input.isWorkingDay,
-            start_time_local: input.startTimeLocal,
-            end_time_local: input.endTimeLocal,
-            timezone: input.timezone,
-            is_active: input.isActive,
-            updated_by: actorId,
-          })
-          .select("*")
-          .single();
+        const payload = {
+          day_of_week: input.dayOfWeek,
+          is_working_day: input.isWorkingDay,
+          start_time_local: input.startTimeLocal,
+          end_time_local: input.endTimeLocal,
+          timezone: input.timezone,
+          is_active: input.isActive,
+          updated_by: actorId,
+        };
+
+        let existingId = input.id;
+        if (!existingId && input.isActive) {
+          const { data: existing, error: findErr } = await this.supabase
+            .from("institutional_business_hours")
+            .select("id")
+            .eq("day_of_week", input.dayOfWeek)
+            .eq("is_active", true)
+            .maybeSingle();
+          if (findErr) throw mapSupabaseError(findErr);
+          existingId = existing?.id;
+        }
+
+        const query = existingId
+          ? this.supabase
+              .from("institutional_business_hours")
+              .update(payload)
+              .eq("id", existingId)
+          : this.supabase.from("institutional_business_hours").insert(payload);
+
+        const { data, error } = await query.select("*").single();
         if (error) throw mapSupabaseError(error);
         return data;
       }
@@ -348,22 +408,48 @@ export class SupabaseAdministrationRepository
           .single();
         if (roleErr) throw mapSupabaseError(roleErr);
 
-        const { data, error } = await this.supabase
-          .from("escalation_policies")
-          .upsert({
-            ...(input.id ? { id: input.id } : {}),
-            escalation_level: input.escalationLevel,
-            category_id: input.categoryId,
-            priority_code: input.priorityCode,
-            trigger_on_status: input.triggerOnStatus,
-            trigger_after_minutes: input.triggerAfterMinutes,
-            target_role_id: roleRow.id,
-            target_department_id: input.targetDepartmentId,
-            is_active: input.isActive,
-            updated_by: actorId,
-          })
-          .select("*")
-          .single();
+        const payload = {
+          escalation_level: input.escalationLevel,
+          category_id: input.categoryId,
+          priority_code: input.priorityCode,
+          trigger_on_status: input.triggerOnStatus,
+          trigger_after_minutes: input.triggerAfterMinutes,
+          target_role_id: roleRow.id,
+          target_department_id: input.targetDepartmentId,
+          is_active: input.isActive,
+          updated_by: actorId,
+        };
+
+        let existingId = input.id;
+        if (!existingId && input.isActive) {
+          let lookup = this.supabase
+            .from("escalation_policies")
+            .select("id")
+            .eq("escalation_level", input.escalationLevel)
+            .eq("target_role_id", roleRow.id)
+            .eq("is_active", true);
+          lookup = input.categoryId
+            ? lookup.eq("category_id", input.categoryId)
+            : lookup.is("category_id", null);
+          lookup = input.priorityCode
+            ? lookup.eq("priority_code", input.priorityCode)
+            : lookup.is("priority_code", null);
+          lookup = input.triggerOnStatus
+            ? lookup.eq("trigger_on_status", input.triggerOnStatus)
+            : lookup.is("trigger_on_status", null);
+          const { data: existing, error: findErr } = await lookup.maybeSingle();
+          if (findErr) throw mapSupabaseError(findErr);
+          existingId = existing?.id;
+        }
+
+        const query = existingId
+          ? this.supabase
+              .from("escalation_policies")
+              .update(payload)
+              .eq("id", existingId)
+          : this.supabase.from("escalation_policies").insert(payload);
+
+        const { data, error } = await query.select("*").single();
         if (error) throw mapSupabaseError(error);
         return data;
       }

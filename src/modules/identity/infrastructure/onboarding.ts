@@ -145,12 +145,12 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
 
     // 4. Check DB-configured Student eligibility domain rule (TRD Sec 10)
     if (user.emailVerified) {
-      const domain = user.email.split("@")[1] ?? "";
+      const domain = (user.email.split("@")[1] ?? "").trim().toLowerCase();
       if (domain) {
         const { data: domainMatch, error: domainErr } = await admin
           .from("approved_identity_domains")
           .select("auto_approve_role_id")
-          .ilike("email_domain", domain)
+          .eq("email_domain", domain)
           .eq("is_active", true)
           .maybeSingle();
 
