@@ -46,8 +46,8 @@ export const passwordSignInSchema = z.object({
 export const oauthCallbackQuerySchema = z.object({
   code: z.string().trim().min(1),
   next: z.string().nullable().optional(),
-  state: z.string().nullable().optional(),
-  expectedState: z.string().nullable().optional(),
+  appState: z.string().trim().min(1),
+  expectedAppState: z.string().trim().min(1),
 });
 
 export class ResolveVerifiedIdentityUseCase {
@@ -82,8 +82,8 @@ export class CompleteOAuthCallbackUseCase {
   async execute(input: {
     readonly code: string | null;
     readonly next: string | null;
-    readonly state: string | null;
-    readonly expectedState: string | null;
+    readonly appState: string | null;
+    readonly expectedAppState: string | null;
     readonly canonicalOrigin: string;
   }): Promise<{
     readonly redirectPath: string;
@@ -96,7 +96,11 @@ export class CompleteOAuthCallbackUseCase {
       "/"
     );
 
-    if (input.expectedState && input.state !== input.expectedState) {
+    if (
+      !input.appState ||
+      !input.expectedAppState ||
+      input.appState !== input.expectedAppState
+    ) {
       throw new ApplicationError(
         "FORBIDDEN",
         "OAuth state validation failed.",
@@ -107,8 +111,8 @@ export class CompleteOAuthCallbackUseCase {
     const parsed = oauthCallbackQuerySchema.safeParse({
       code: input.code ?? "",
       next: input.next,
-      state: input.state,
-      expectedState: input.expectedState,
+      appState: input.appState,
+      expectedAppState: input.expectedAppState,
     });
     if (!parsed.success) {
       throw new ApplicationError(
@@ -198,6 +202,7 @@ export class InitiateGoogleOAuthUseCase {
   async execute(input: {
     readonly next: string | null;
     readonly canonicalOrigin: string;
+    readonly appState: string;
   }): Promise<{ readonly url: string }> {
     const safeNext = assertSafeInternalRedirect(
       input.next,
@@ -206,6 +211,7 @@ export class InitiateGoogleOAuthUseCase {
     );
     const callbackUrl = new URL("/auth/callback", input.canonicalOrigin);
     callbackUrl.searchParams.set("next", safeNext);
+    callbackUrl.searchParams.set("app_state", input.appState);
     const url = await this.oauthPort.getGoogleOAuthStartUrl(
       callbackUrl.toString()
     );

@@ -63,7 +63,7 @@ npm install
 ```
 
 ### 3. Configure Local Environment
-Copy `.env.example` to `.env.local` (never commit `.env.local`) and fill in your Supabase project URL, anon key, server-only `SUPABASE_SERVICE_ROLE_KEY`, strong `APP_SECRET` (`>= 32` chars), and `CRON_SECRET` (`>= 24` chars).
+Copy `.env.example` to `.env.local` (never commit `.env.local`) and fill in your Supabase project URL, publishable key, server-only `SUPABASE_SERVICE_ROLE_KEY`, strong `APP_SECRET` (`>= 32` chars), and `CRON_SECRET` (`>= 24` chars). For the Auth dashboard and Google OAuth setup, follow [the Supabase Auth setup guide](docs/supabase-auth-setup.md).
 
 > Note: Production (`NODE_ENV=production`) fails fast on any missing, placeholder, or ephemeral (`pglite://`, `memory://`) database configuration (`TC-09`).
 

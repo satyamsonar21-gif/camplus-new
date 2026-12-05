@@ -4,6 +4,7 @@ import type { CampusRole, ComplaintStatus } from "@/shared/domain";
 import {
   ResolveVerifiedIdentityUseCase,
   CompleteOAuthCallbackUseCase,
+  InitiateGoogleOAuthUseCase,
   SignOutUseCase,
   type VerifiedIdentityContext,
 } from "@/modules/identity";
@@ -56,6 +57,7 @@ const mockState = vi.hoisted(() => ({
   storageBytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
   deletedPaths: [] as string[],
   oauthAccountStatus: "active" as "active" | "pending_approval" | "suspended",
+  oauthRedirectTo: null as string | null,
   cronEscalationRuns: 0,
 }));
 
@@ -378,13 +380,16 @@ vi.mock("@/shared/infrastructure/composition", async (importOriginal) => {
           emailVerified: true,
           displayName: "Student User",
         }),
-        getGoogleOAuthStartUrl: async (redirectTo: string) =>
-          `https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=${encodeURIComponent(redirectTo)}`,
+        getGoogleOAuthStartUrl: async (redirectTo: string) => {
+          mockState.oauthRedirectTo = redirectTo;
+          return `https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=${encodeURIComponent(redirectTo)}`;
+        },
         signOutCurrentSession: async () => undefined,
       };
       return {
         canonicalOrigin: "http://localhost:3000",
         completeOAuthCallbackUseCase: new CompleteOAuthCallbackUseCase(oauthPort),
+        initiateGoogleOAuthUseCase: new InitiateGoogleOAuthUseCase(oauthPort),
         signOutUseCase: new SignOutUseCase(oauthPort),
       };
     },
@@ -425,6 +430,7 @@ import * as adminRefDataRoute from "@/app/api/admin/reference-data/route";
 import * as adminRoleAssignmentsRoute from "@/app/api/admin/role-assignments/route";
 import * as adminAuditLogsRoute from "@/app/api/admin/audit-logs/route";
 import * as oauthCallbackRoute from "@/app/(auth)/auth/callback/route";
+import * as googleOAuthRoute from "@/app/api/auth/oauth/google/route";
 import * as signoutRoute from "@/app/api/auth/signout/route";
 import * as cronEscalationsRoute from "@/app/api/internal/cron/escalations/route";
 import * as cronNotificationsRoute from "@/app/api/internal/cron/notifications/route";
@@ -435,6 +441,7 @@ const ATTACHMENT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const STUDENT_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const OTHER_STUDENT_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const MGMT_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const OAUTH_STATE = "test-oauth-state-value";
 
 function makeReq(
   url: string,
@@ -457,6 +464,7 @@ beforeEach(() => {
   mockState.storageBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
   mockState.deletedPaths = [];
   mockState.oauthAccountStatus = "active";
+  mockState.oauthRedirectTo = null;
   mockState.cronEscalationRuns = 0;
   mockState.rawComplaint = {
     id: COMPLAINT_ID,
@@ -800,6 +808,47 @@ describe("Phase 3 — Student RBAC, ABAC Scope & DTO Redaction (TC-03, TC-08)", 
 });
 
 describe("Phase 3 — OAuth Callback Open-Redirect Rejection & Sign-Out", () => {
+  it("FR-003: starts Google OAuth with a short-lived, HttpOnly callback state cookie", async () => {
+    const response = await googleOAuthRoute.GET(
+      makeReq("http://localhost:3000/api/auth/oauth/google?next=%2Fstudent")
+    );
+
+    expect(response.status).toBe(307);
+    const stateCookie = response.cookies.get("campus_oauth_state");
+    expect(stateCookie?.value).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(stateCookie?.httpOnly).toBe(true);
+    expect(stateCookie?.secure).toBe(false);
+    expect(stateCookie?.sameSite).toBe("lax");
+    expect(stateCookie?.path).toBe("/auth/callback");
+    expect(stateCookie?.maxAge).toBe(600);
+
+    const callbackUrl = new URL(mockState.oauthRedirectTo ?? "");
+    expect(callbackUrl.pathname).toBe("/auth/callback");
+    expect(callbackUrl.searchParams.get("app_state")).toBe(stateCookie?.value);
+  });
+
+  it("FR-003: rejects OAuth callbacks when app state is missing or does not match the cookie", async () => {
+    const missingState = await oauthCallbackRoute.GET(
+      makeReq("http://localhost:3000/auth/callback?code=valid-oauth-code")
+    );
+    expect(missingState.status).toBe(403);
+
+    const missingCookie = await oauthCallbackRoute.GET(
+      makeReq(
+        `http://localhost:3000/auth/callback?code=valid-oauth-code&app_state=${OAUTH_STATE}`
+      )
+    );
+    expect(missingCookie.status).toBe(403);
+
+    const mismatchedState = await oauthCallbackRoute.GET(
+      makeReq(
+        `http://localhost:3000/auth/callback?code=valid-oauth-code&app_state=${OAUTH_STATE}`,
+        { headers: { cookie: "campus_oauth_state=another-state-value" } }
+      )
+    );
+    expect(mismatchedState.status).toBe(403);
+  });
+
   it("rejects external, protocol-relative, backslash, and javascript open-redirect URLs with 400", async () => {
     for (const evilNext of [
       "https://evil.example.com/steal",
@@ -808,8 +857,10 @@ describe("Phase 3 — OAuth Callback Open-Redirect Rejection & Sign-Out", () => 
       "javascript:alert(1)",
       "/%2f%2fevil.example.com",
     ]) {
-      const url = `http://localhost:3000/auth/callback?code=valid-oauth-code&next=${encodeURIComponent(evilNext)}`;
-      const res = await oauthCallbackRoute.GET(makeReq(url));
+      const url = `http://localhost:3000/auth/callback?code=valid-oauth-code&next=${encodeURIComponent(evilNext)}&app_state=${OAUTH_STATE}`;
+      const res = await oauthCallbackRoute.GET(
+        makeReq(url, { headers: { cookie: `campus_oauth_state=${OAUTH_STATE}` } })
+      );
       expect(res.status, `Expected 400 for ${evilNext}`).toBe(400);
       expect(res.headers.get("cache-control")).toBe("no-store, private");
     }
@@ -818,7 +869,8 @@ describe("Phase 3 — OAuth Callback Open-Redirect Rejection & Sign-Out", () => 
   it("allows safe internal redirect paths and routes pending_approval users to /pending-approval", async () => {
     const okRes = await oauthCallbackRoute.GET(
       makeReq(
-        "http://localhost:3000/auth/callback?code=valid-oauth-code&next=%2Fstudent%2Fcomplaints"
+        `http://localhost:3000/auth/callback?code=valid-oauth-code&next=%2Fstudent%2Fcomplaints&app_state=${OAUTH_STATE}`,
+        { headers: { cookie: `campus_oauth_state=${OAUTH_STATE}` } }
       )
     );
     expect(okRes.status).toBe(307);
@@ -826,10 +878,15 @@ describe("Phase 3 — OAuth Callback Open-Redirect Rejection & Sign-Out", () => 
       "http://localhost:3000/student/complaints"
     );
     expect(okRes.headers.get("cache-control")).toBe("no-store, private");
+    expect(okRes.cookies.get("campus_oauth_state")?.value).toBe("");
+    expect(okRes.cookies.get("campus_oauth_state")?.maxAge).toBe(0);
 
     mockState.oauthAccountStatus = "pending_approval";
     const pendingRes = await oauthCallbackRoute.GET(
-      makeReq("http://localhost:3000/auth/callback?code=valid-oauth-code&next=%2Fstudent")
+      makeReq(
+        `http://localhost:3000/auth/callback?code=valid-oauth-code&next=%2Fstudent&app_state=${OAUTH_STATE}`,
+        { headers: { cookie: `campus_oauth_state=${OAUTH_STATE}` } }
+      )
     );
     expect(pendingRes.status).toBe(307);
     expect(pendingRes.headers.get("location")).toBe(
