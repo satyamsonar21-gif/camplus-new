@@ -123,7 +123,16 @@ export function ComplaintSubmissionForm({
 
   if (createdComplaint) {
     return (
-      <div className="space-y-6 rounded-xl border border-emerald-200 bg-white p-6 shadow-xs">
+      <div className="cp-fade-in space-y-6 rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-900">
+          <span className="rounded-full bg-emerald-100 px-2.5 py-1">
+            Step 2 of 2: Supporting Evidence
+          </span>
+          <span className="font-mono text-slate-600">
+            {createdComplaint.trackingRef}
+          </span>
+        </div>
+
         <AlertBanner
           variant="success"
           title="Complaint submitted successfully"
@@ -135,13 +144,13 @@ export function ComplaintSubmissionForm({
         <div className="flex flex-wrap items-center gap-3 pt-2">
           <Link
             href={`/student/complaints/${createdComplaint.id}`}
-            className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800"
+            className="rounded-xl bg-indigo-800 px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-900"
           >
             View Complaint ({createdComplaint.trackingRef})
           </Link>
           <Link
             href="/student/complaints"
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
           >
             Go to My Complaints
           </Link>
@@ -152,13 +161,28 @@ export function ComplaintSubmissionForm({
 
   const missingTaxonomy =
     taxonomy.categories.length === 0 || taxonomy.departments.length === 0;
+  const descriptionLength = description.trim().length;
+  const minDescriptionMet = descriptionLength >= 20;
 
   return (
     <form
       onSubmit={(e) => void handleSubmit(e)}
-      className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+      className="space-y-6 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
       noValidate
     >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+        <div className="flex items-center gap-2">
+          <span className="rounded-full bg-indigo-900 px-2.5 py-0.5 text-xs font-semibold text-white">
+            Step 1 of 2
+          </span>
+          <span className="text-sm font-semibold text-slate-900">
+            Grievance Details &amp; Routing
+          </span>
+        </div>
+        <span className="text-xs text-slate-500">
+          Next: Optional verified attachments
+        </span>
+      </div>
       {recurrenceOfComplaintId ? (
         <AlertBanner
           variant="info"
@@ -304,24 +328,37 @@ export function ComplaintSubmissionForm({
           onChange={(e) => setDescription(e.target.value)}
           disabled={submitting || missingTaxonomy}
           placeholder="Describe what happened, location, dates, and individuals or facilities affected (minimum 20 characters)."
-          className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-sky-600 focus:outline-none disabled:bg-slate-100"
+          className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:border-indigo-700 focus:outline-none disabled:bg-slate-100"
         />
-        <p className="mt-1 text-xs text-slate-500">
-          {description.trim().length} / 5000 characters
-        </p>
+        <div className="mt-1.5 flex items-center justify-between gap-3 text-xs">
+          <span
+            className={
+              minDescriptionMet
+                ? "font-medium text-emerald-700"
+                : "text-slate-500"
+            }
+          >
+            {minDescriptionMet
+              ? "Minimum detail length met"
+              : `${20 - descriptionLength} more characters required`}
+          </span>
+          <span className="font-mono text-slate-500">
+            {descriptionLength} / 5000 characters
+          </span>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-4">
         <Link
           href="/student/complaints"
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
         >
           Cancel
         </Link>
         <button
           type="submit"
           disabled={submitting || missingTaxonomy}
-          className="rounded-lg bg-sky-700 px-5 py-2 text-sm font-semibold text-white shadow-xs hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-xl bg-indigo-800 px-5 py-2 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-indigo-900 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {submitting ? "Submitting complaint..." : "Submit Complaint"}
         </button>

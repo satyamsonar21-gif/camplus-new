@@ -22,20 +22,24 @@ export default async function DirectorDashboardPage() {
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
+          staggerIndex={0}
           label="Institution Total"
           value={summary.totalVisibleCount ?? supLabel}
         />
         <KpiCard
+          staggerIndex={1}
           label="Open Cases"
           value={summary.openCount ?? supLabel}
           tone="accent"
         />
         <KpiCard
+          staggerIndex={2}
           label="Escalated Cases"
           value={summary.escalatedCount ?? supLabel}
           tone="danger"
         />
         <KpiCard
+          staggerIndex={3}
           label="Closed Cases"
           value={summary.closedCount ?? supLabel}
         />

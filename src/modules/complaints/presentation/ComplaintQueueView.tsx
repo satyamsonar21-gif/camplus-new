@@ -145,7 +145,7 @@ export function ComplaintQueueView({
       render: (row) => (
         <Link
           href={`${detailBasePath}/${row.id}`}
-          className="font-mono text-xs font-semibold text-sky-700 hover:underline"
+          className="font-mono text-xs font-semibold text-indigo-800 hover:underline"
         >
           {row.trackingRef}
         </Link>
@@ -157,7 +157,7 @@ export function ComplaintQueueView({
       render: (row) => (
         <Link
           href={`${detailBasePath}/${row.id}`}
-          className="font-medium text-slate-900 hover:text-sky-700 hover:underline"
+          className="font-medium text-slate-900 transition-colors hover:text-indigo-800 hover:underline"
         >
           {row.title}
         </Link>
@@ -214,7 +214,7 @@ export function ComplaintQueueView({
         {primaryAction ? (
           <Link
             href={primaryAction.href}
-            className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-sky-800"
+            className="rounded-xl bg-indigo-800 px-4 py-2 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-900 hover:shadow-md"
           >
             {primaryAction.label}
           </Link>
@@ -227,7 +227,7 @@ export function ComplaintQueueView({
           e.preventDefault();
           void fetchComplaints(1);
         }}
-        className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-6"
+        className="grid gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-6"
       >
         <div className="lg:col-span-2">
           <label
@@ -356,15 +356,15 @@ export function ComplaintQueueView({
           <button
             type="submit"
             disabled={loading}
-            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            className="rounded-xl bg-indigo-900 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-950 disabled:opacity-50"
           >
-            Apply filters
+            {loading ? "Applying..." : "Apply filters"}
           </button>
           <button
             type="button"
             disabled={loading}
             onClick={handleResetFilters}
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
           >
             Reset
           </button>

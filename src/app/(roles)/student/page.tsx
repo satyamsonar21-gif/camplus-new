@@ -26,7 +26,7 @@ export default async function StudentDashboardPage() {
         </div>
         <Link
           href="/student/submit"
-          className="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-sky-800"
+          className="rounded-xl bg-indigo-800 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-900 hover:shadow-md"
         >
           Submit New Complaint
         </Link>
@@ -34,33 +34,43 @@ export default async function StudentDashboardPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
+          staggerIndex={0}
           label="My Total Complaints"
           value={summary.totalVisibleCount ?? 0}
         />
         <KpiCard
+          staggerIndex={1}
           label="Open / In Progress"
           value={summary.openCount ?? 0}
           tone="accent"
         />
-        <KpiCard label="Resolved" value={summary.resolvedCount ?? 0} />
-        <KpiCard label="Closed" value={summary.closedCount ?? 0} />
+        <KpiCard
+          staggerIndex={2}
+          label="Resolved"
+          value={summary.resolvedCount ?? 0}
+        />
+        <KpiCard
+          staggerIndex={3}
+          label="Closed"
+          value={summary.closedCount ?? 0}
+        />
       </div>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-slate-900">
             Recent Complaints
           </h2>
           <Link
             href="/student/complaints"
-            className="text-xs font-semibold text-sky-700 hover:underline"
+            className="text-xs font-semibold text-indigo-800 hover:underline"
           >
             View all complaints &rarr;
           </Link>
         </div>
 
         {recent.items.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
             <p className="text-sm font-semibold text-slate-800">
               You have not filed any complaints yet
             </p>
@@ -69,7 +79,7 @@ export default async function StudentDashboardPage() {
             </p>
             <Link
               href="/student/submit"
-              className="mt-4 inline-flex rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800"
+              className="mt-4 inline-flex rounded-xl bg-indigo-800 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-900"
             >
               Submit Complaint
             </Link>
@@ -79,12 +89,12 @@ export default async function StudentDashboardPage() {
             {recent.items.map((item) => (
               <li
                 key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-2 py-3 text-sm transition-colors hover:bg-indigo-50/40"
               >
                 <div>
                   <Link
                     href={`/student/complaints/${item.id}`}
-                    className="font-semibold text-slate-900 hover:text-sky-700 hover:underline"
+                    className="font-semibold text-slate-900 hover:text-indigo-800 hover:underline"
                   >
                     {item.title}
                   </Link>

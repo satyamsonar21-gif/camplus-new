@@ -40,17 +40,17 @@ export function DataTable<T>({
     : 1;
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+    <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-xs">
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
           <caption className="sr-only">{caption}</caption>
-          <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+          <thead className="bg-slate-50/90 text-xs font-semibold uppercase tracking-wide text-slate-600">
             <tr>
               {columns.map((col) => (
                 <th
                   key={col.key}
                   scope="col"
-                  className={`px-4 py-3 whitespace-nowrap ${
+                  className={`px-4 py-3.5 whitespace-nowrap ${
                     col.align === "right" ? "text-right" : "text-left"
                   }`}
                 >
@@ -61,11 +61,11 @@ export function DataTable<T>({
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
             {loading ? (
-              Array.from({ length: 4 }).map((_, idx) => (
+              Array.from({ length: 5 }).map((_, idx) => (
                 <tr key={`skeleton-${idx}`} aria-hidden="true">
                   {columns.map((col) => (
                     <td key={col.key} className="px-4 py-3.5">
-                      <div className="h-4 w-24 animate-pulse rounded bg-slate-200" />
+                      <div className="cp-shimmer h-4 w-24 rounded" />
                     </td>
                   ))}
                 </tr>
@@ -74,19 +74,37 @@ export function DataTable<T>({
               <tr>
                 <td
                   colSpan={columns.length}
-                  className="px-4 py-10 text-center text-slate-600"
+                  className="px-4 py-12 text-center text-slate-600"
                 >
-                  <p className="font-semibold text-slate-900">{emptyTitle}</p>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {emptyDescription}
-                  </p>
+                  <div className="mx-auto flex max-w-sm flex-col items-center">
+                    <div
+                      aria-hidden="true"
+                      className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500"
+                    >
+                      <svg
+                        viewBox="0 0 20 20"
+                        fill="currentColor"
+                        className="h-5 w-5"
+                      >
+                        <path
+                          fillRule="evenodd"
+                          d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z"
+                          clipRule="evenodd"
+                        />
+                      </svg>
+                    </div>
+                    <p className="font-semibold text-slate-900">{emptyTitle}</p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      {emptyDescription}
+                    </p>
+                  </div>
                 </td>
               </tr>
             ) : (
               rows.map((row) => (
                 <tr
                   key={getRowKey(row)}
-                  className="transition-colors hover:bg-slate-50/80"
+                  className="transition-colors duration-150 hover:bg-indigo-50/40"
                 >
                   {columns.map((col) => (
                     <td
@@ -108,17 +126,19 @@ export function DataTable<T>({
       {pagination && pagination.totalCount > 0 ? (
         <nav
           aria-label="Pagination"
-          className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-700"
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/80 px-4 py-2.5 text-xs text-slate-700"
         >
           <span>
-            Page {pagination.page} of {totalPages} ({pagination.totalCount} total)
+            Page <strong className="text-slate-900">{pagination.page}</strong> of{" "}
+            <strong className="text-slate-900">{totalPages}</strong> (
+            {pagination.totalCount} total)
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={loading || pagination.page <= 1}
               onClick={() => pagination.onPageChange(pagination.page - 1)}
-              className="rounded-md border border-slate-300 bg-white px-3 py-1 font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Previous
             </button>
@@ -126,7 +146,7 @@ export function DataTable<T>({
               type="button"
               disabled={loading || pagination.page >= totalPages}
               onClick={() => pagination.onPageChange(pagination.page + 1)}
-              className="rounded-md border border-slate-300 bg-white px-3 py-1 font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Next
             </button>

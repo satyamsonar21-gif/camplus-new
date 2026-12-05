@@ -20,20 +20,27 @@ export default async function FacultyDashboardPage() {
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
+          staggerIndex={0}
           label="Assigned Cases"
           value={summary.totalVisibleCount ?? 0}
         />
         <KpiCard
+          staggerIndex={1}
           label="Active Workload"
           value={summary.openCount ?? 0}
           tone="accent"
         />
         <KpiCard
+          staggerIndex={2}
           label="Escalated"
           value={summary.escalatedCount ?? 0}
           tone="danger"
         />
-        <KpiCard label="Resolved" value={summary.resolvedCount ?? 0} />
+        <KpiCard
+          staggerIndex={3}
+          label="Resolved"
+          value={summary.resolvedCount ?? 0}
+        />
       </div>
 
       <ComplaintQueueView

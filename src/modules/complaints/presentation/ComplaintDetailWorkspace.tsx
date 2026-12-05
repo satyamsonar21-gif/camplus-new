@@ -286,11 +286,11 @@ export function ComplaintDetailWorkspace({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href={backHref}
-          className="text-sm font-semibold text-sky-700 hover:underline"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-800 shadow-2xs transition-colors hover:border-indigo-300 hover:bg-indigo-50/50"
         >
           &larr; Back to list
         </Link>
-        <span className="font-mono text-xs text-slate-500">
+        <span className="rounded-full border border-slate-200 bg-white px-3 py-1 font-mono text-xs text-slate-600 shadow-2xs">
           Record version v{detail.version}
         </span>
       </div>
@@ -332,10 +332,10 @@ export function ComplaintDetailWorkspace({
       ) : null}
 
       {/* Core Metadata */}
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="font-mono text-xs font-semibold text-slate-500">
+            <p className="font-mono text-xs font-semibold text-indigo-800">
               {detail.trackingRef}
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
@@ -494,13 +494,13 @@ export function ComplaintDetailWorkspace({
 
       {/* Role Workflow Controls (strictly disabled/hidden on Closed) */}
       {!isClosed && (directTransitions.length > 0 || isSupervisor || canAssign || canForward || canEscalate) ? (
-        <section className="space-y-6 rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+        <section className="space-y-6 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
           <h2 className="text-base font-semibold text-slate-900">
             Workflow Actions
           </h2>
 
           {standardTransitions.length > 0 ? (
-            <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4 transition-colors hover:border-indigo-200">
               <h3 className="text-sm font-semibold text-slate-900">
                 {isStudent ? "Pre-Closure Dispute" : "Status Transitions"}
               </h3>
@@ -518,7 +518,7 @@ export function ComplaintDetailWorkspace({
                   onChange={(e) => setTransitionReason(e.target.value)}
                   disabled={busy}
                   placeholder="Provide a reason if required for auditability..."
-                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm transition-colors focus:border-indigo-700 focus:outline-none"
                 />
               </div>
               <div className="flex flex-wrap gap-2">
@@ -528,7 +528,7 @@ export function ComplaintDetailWorkspace({
                     type="button"
                     disabled={busy}
                     onClick={() => void handleDirectTransition(policy)}
-                    className="rounded-lg bg-sky-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+                    className="rounded-xl bg-indigo-800 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-900 disabled:opacity-50"
                   >
                     {isStudent && detail.status === "Resolved"
                       ? `Dispute Resolution (${policy.toStatus})`
@@ -540,7 +540,7 @@ export function ComplaintDetailWorkspace({
           ) : null}
 
           {isHandler && resolvePolicy ? (
-            <div className="space-y-3 rounded-lg border border-emerald-200 bg-emerald-50/40 p-4">
+            <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 transition-colors hover:border-emerald-300">
               <h3 className="text-sm font-semibold text-slate-900">
                 Resolve Complaint
               </h3>
@@ -869,7 +869,7 @@ export function ComplaintDetailWorkspace({
       ) : null}
 
       {/* Clarifications & Handler Notes */}
-      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+      <section className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
         <h2 className="text-base font-semibold text-slate-900">
           {isStudent ? "Clarifications" : "Clarifications & Internal Notes"}
         </h2>
@@ -888,10 +888,10 @@ export function ComplaintDetailWorkspace({
               .map((msg) => (
                 <li
                   key={msg.id}
-                  className={`rounded-lg border p-3.5 text-sm ${
+                  className={`rounded-xl border p-4 text-sm transition-colors ${
                     msg.visibility === "handlers_only"
-                      ? "border-amber-200 bg-amber-50/60"
-                      : "border-slate-200 bg-slate-50"
+                      ? "border-amber-300 bg-amber-50/70"
+                      : "border-slate-200 bg-slate-50/80"
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -971,7 +971,7 @@ export function ComplaintDetailWorkspace({
             <button
               type="submit"
               disabled={busy}
-              className="rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+              className="rounded-xl bg-indigo-800 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-900 disabled:opacity-50"
             >
               {busy ? "Posting..." : isStudent ? "Send Response" : "Post Entry"}
             </button>
@@ -980,7 +980,7 @@ export function ComplaintDetailWorkspace({
       </section>
 
       {/* Audit / Activity Timeline */}
-      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+      <section className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
         <h2 className="text-base font-semibold text-slate-900">
           Status &amp; Activity Timeline
         </h2>
@@ -988,42 +988,58 @@ export function ComplaintDetailWorkspace({
         {detail.timeline.length === 0 ? (
           <p className="text-sm text-slate-600">No timeline events yet.</p>
         ) : (
-          <ol className="space-y-3">
-            {detail.timeline.map((event) => (
-              <li
-                key={event.id}
-                className="rounded-lg border border-slate-200 px-4 py-3 text-sm"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-slate-900">
-                      {event.actionType}
-                    </span>
-                    <span className="text-slate-600">by {event.actorRole}</span>
-                    {!isStudent && event.isInternal ? (
-                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">
-                        Internal
+          <ol className="relative space-y-4 border-l-2 border-slate-200 pl-6">
+            {detail.timeline.map((event, idx) => {
+              const showInternalStyle = !isStudent && event.isInternal;
+              return (
+                <li
+                  key={event.id}
+                  style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
+                  className={`cp-stagger-item relative rounded-xl border px-4 py-3 text-sm transition-colors ${
+                    showInternalStyle
+                      ? "border-amber-300 bg-amber-50/50"
+                      : "border-slate-200 bg-white hover:border-indigo-200"
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`absolute -left-[31px] top-4 h-3 w-3 rounded-full border-2 border-white ring-2 ${
+                      showInternalStyle
+                        ? "bg-amber-600 ring-amber-200"
+                        : "bg-indigo-700 ring-indigo-100"
+                    }`}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-slate-900">
+                        {event.actionType}
                       </span>
-                    ) : null}
+                      <span className="text-slate-600">by {event.actorRole}</span>
+                      {showInternalStyle ? (
+                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-950">
+                          Internal
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="text-slate-500">
+                      {formatUtcToLocal(event.createdAt)}
+                    </span>
                   </div>
-                  <span className="text-slate-500">
-                    {formatUtcToLocal(event.createdAt)}
-                  </span>
-                </div>
 
-                {event.fromStatus || event.toStatus ? (
-                  <p className="mt-1 text-xs text-slate-600">
-                    Transition:{" "}
-                    <strong>{event.fromStatus ?? "New"}</strong> &rarr;{" "}
-                    <strong>{event.toStatus ?? "Same"}</strong>
-                  </p>
-                ) : null}
+                  {event.fromStatus || event.toStatus ? (
+                    <p className="mt-1 text-xs text-slate-600">
+                      Transition:{" "}
+                      <strong>{event.fromStatus ?? "New"}</strong> &rarr;{" "}
+                      <strong>{event.toStatus ?? "Same"}</strong>
+                    </p>
+                  ) : null}
 
-                {event.summary ? (
-                  <p className="mt-1 text-slate-700">{event.summary}</p>
-                ) : null}
-              </li>
-            ))}
+                  {event.summary ? (
+                    <p className="mt-1 text-slate-700">{event.summary}</p>
+                  ) : null}
+                </li>
+              );
+            })}
           </ol>
         )}
       </section>

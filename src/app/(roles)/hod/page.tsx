@@ -22,20 +22,24 @@ export default async function HodDashboardPage() {
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
+          staggerIndex={0}
           label="Department Cases"
           value={summary.totalVisibleCount ?? supLabel}
         />
         <KpiCard
+          staggerIndex={1}
           label="Open / In Review"
           value={summary.openCount ?? supLabel}
           tone="accent"
         />
         <KpiCard
+          staggerIndex={2}
           label="Escalated"
           value={summary.escalatedCount ?? supLabel}
           tone="danger"
         />
         <KpiCard
+          staggerIndex={3}
           label="Resolved"
           value={summary.resolvedCount ?? supLabel}
         />

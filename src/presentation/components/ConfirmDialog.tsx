@@ -46,29 +46,48 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+      className="cp-fade-in fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]"
       role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) {
+          onCancel();
+        }
+      }}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descId}
-        className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl"
+        className="cp-modal-pop w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
       >
-        <h2 id={titleId} className="text-lg font-semibold text-slate-900">
-          {title}
-        </h2>
-        <p id={descId} className="mt-2 text-sm text-slate-600">
-          {description}
-        </p>
-        <div className="mt-6 flex flex-wrap justify-end gap-3">
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden="true"
+            className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
+              tone === "danger"
+                ? "bg-rose-100 text-rose-800"
+                : "bg-indigo-100 text-indigo-800"
+            }`}
+          >
+            {tone === "danger" ? "!" : "?"}
+          </span>
+          <div>
+            <h2 id={titleId} className="text-lg font-semibold text-slate-900">
+              {title}
+            </h2>
+            <p id={descId} className="mt-1.5 text-sm leading-relaxed text-slate-600">
+              {description}
+            </p>
+          </div>
+        </div>
+        <div className="mt-6 flex flex-wrap justify-end gap-2.5 border-t border-slate-100 pt-4">
           <button
             ref={cancelBtnRef}
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
           >
             {cancelLabel}
           </button>
@@ -76,10 +95,10 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${
+            className={`rounded-lg px-4 py-2 text-sm font-semibold text-white shadow-xs transition-all disabled:opacity-50 ${
               tone === "danger"
                 ? "bg-rose-700 hover:bg-rose-800"
-                : "bg-sky-700 hover:bg-sky-800"
+                : "bg-indigo-800 hover:bg-indigo-900"
             }`}
           >
             {busy ? "Processing..." : confirmLabel}

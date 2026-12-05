@@ -2,15 +2,18 @@
 
 @layer base {
   :root {
-    --color-bg: #f8fafc;
+    --color-bg: #f4f6fb;
     --color-surface: #ffffff;
+    --color-surface-muted: #f8fafc;
     --color-border: #e2e8f0;
     --color-text-primary: #0f172a;
     --color-text-secondary: #475569;
     --color-text-muted: #64748b;
-    --color-primary: #0369a1;
-    --color-primary-dark: #075985;
+    --color-primary: #1e3a8a;
+    --color-primary-hover: #172554;
+    --color-indigo-accent: #4338ca;
     --color-accent: #0f766e;
+    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   html,
@@ -21,10 +24,12 @@
     font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
       "Helvetica Neue", Arial, sans-serif;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
   }
 
   :focus-visible {
-    outline: 2px solid #0284c7;
+    outline: 2px solid #3730a3;
     outline-offset: 2px;
   }
 }
@@ -34,7 +39,7 @@
   left: -9999px;
   top: 0;
   z-index: 100;
-  background: #0f172a;
+  background: #1e1b4b;
   color: #ffffff;
   padding: 0.75rem 1.25rem;
   font-weight: 600;
@@ -43,4 +48,139 @@
 
 .skip-to-content:focus {
   left: 0;
+}
+
+/* Institutional Portal Surface & Animation Primitives */
+@keyframes cp-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cp-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cp-modal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes cp-drawer-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cp-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes cp-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes cp-route-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.cp-page-enter {
+  animation: cp-page-enter 220ms var(--ease-out-expo) both;
+}
+
+.cp-stagger-item {
+  animation: cp-page-enter 240ms var(--ease-out-expo) both;
+}
+
+.cp-fade-in {
+  animation: cp-fade-in 180ms ease-out both;
+}
+
+.cp-modal-pop {
+  animation: cp-modal-pop 200ms var(--ease-out-expo) both;
+}
+
+.cp-drawer-down {
+  animation: cp-drawer-down 200ms var(--ease-out-expo) both;
+}
+
+.cp-bar-grow {
+  transform-origin: left center;
+  animation: cp-bar-grow 460ms var(--ease-out-expo) both;
+}
+
+.cp-shimmer {
+  background: linear-gradient(
+    90deg,
+    #e2e8f0 25%,
+    #f1f5f9 50%,
+    #e2e8f0 75%
+  );
+  background-size: 200% 100%;
+  animation: cp-shimmer 1.5s infinite linear;
+}
+
+.cp-route-bar {
+  animation: cp-route-sweep 1.2s ease-in-out infinite;
+}
+
+.cp-institutional-backdrop {
+  background-image:
+    radial-gradient(circle at 12% 10%, rgba(30, 58, 138, 0.08), transparent 42%),
+    radial-gradient(circle at 88% 85%, rgba(15, 118, 110, 0.07), transparent 40%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

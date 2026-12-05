@@ -44,13 +44,13 @@ export function PendingApprovalActions() {
           type="button"
           disabled={busy}
           onClick={() => void handleSignOut()}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          className="rounded-xl bg-indigo-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-indigo-950 disabled:opacity-50"
         >
           {busy ? "Signing out..." : "Sign out"}
         </button>
         <Link
           href="/login"
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
         >
           Back to sign in
         </Link>

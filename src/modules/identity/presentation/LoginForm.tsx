@@ -98,7 +98,7 @@ export function LoginForm({ nextPath }: LoginFormProps) {
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@campus.edu"
             disabled={submitting}
-            className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs placeholder:text-slate-400 focus:border-sky-600 focus:outline-none disabled:bg-slate-100"
+            className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs transition-colors placeholder:text-slate-400 focus:border-indigo-700 focus:outline-none disabled:bg-slate-100"
           />
         </div>
 
@@ -118,16 +118,22 @@ export function LoginForm({ nextPath }: LoginFormProps) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             disabled={submitting}
-            className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs focus:border-sky-600 focus:outline-none disabled:bg-slate-100"
+            className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-2xs transition-colors focus:border-indigo-700 focus:outline-none disabled:bg-slate-100"
           />
         </div>
 
         <button
           type="submit"
           disabled={submitting}
-          className="w-full rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-800 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-indigo-900 hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {submitting ? "Signing in..." : "Sign in with Email"}
+          {submitting ? (
+            <span
+              aria-hidden="true"
+              className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
+            />
+          ) : null}
+          <span>{submitting ? "Signing in..." : "Sign in with Email"}</span>
         </button>
       </form>
 
@@ -142,15 +148,37 @@ export function LoginForm({ nextPath }: LoginFormProps) {
 
       <a
         href={oauthHref}
-        className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50"
+        className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 shadow-2xs transition-all duration-150 hover:border-indigo-300 hover:bg-indigo-50/40"
       >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          className="h-4 w-4 shrink-0"
+        >
+          <path
+            fill="#4285F4"
+            d="M21.8 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.5c-.2 1.2-.9 2.3-2 3v2.5h3.2c1.9-1.7 3.1-4.3 3.1-7.3z"
+          />
+          <path
+            fill="#34A853"
+            d="M12 22c2.7 0 5-.9 6.7-2.4l-3.2-2.5c-.9.6-2.1 1-3.5 1-2.7 0-5-1.8-5.8-4.3H2.9v2.6C4.6 19.8 8 22 12 22z"
+          />
+          <path
+            fill="#FBBC05"
+            d="M6.2 13.8c-.2-.6-.3-1.2-.3-1.8s.1-1.2.3-1.8V7.6H2.9C2.3 8.9 2 10.4 2 12s.3 3.1.9 4.4l3.3-2.6z"
+          />
+          <path
+            fill="#EA4335"
+            d="M12 5.9c1.5 0 2.8.5 3.8 1.5l2.9-2.9C17 2.9 14.7 2 12 2 8 2 4.6 4.2 2.9 7.6l3.3 2.6C7 7.7 9.3 5.9 12 5.9z"
+          />
+        </svg>
         <span>Continue with Institutional Google Account</span>
       </a>
 
       <p className="text-center text-xs text-slate-500">
         Access to Student, Faculty, HOD, Director, and Institutional Management
         portals is provisioned server-side.{" "}
-        <Link href="/" className="font-medium text-sky-700 hover:underline">
+        <Link href="/" className="font-medium text-indigo-800 hover:underline">
           Return home
         </Link>
       </p>

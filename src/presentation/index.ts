@@ -22,3 +22,10 @@ export {
   type UploadedAttachmentItem,
 } from "./components/AttachmentUploader";
 export { AppShell, type AppShellProps, type NavItem } from "./components/AppShell";
+export {
+  PageTransition,
+  RouteProgressBar,
+  PortalLoadingSkeleton,
+  type PageTransitionProps,
+  type RouteProgressBarProps,
+} from "./components/PageTransition";

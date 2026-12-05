@@ -378,7 +378,7 @@ export function ReferenceDataConsole({
       <div
         role="tablist"
         aria-label="Reference data sections"
-        className="flex flex-wrap gap-2 border-b border-slate-200 pb-3"
+        className="inline-flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs"
       >
         {(
           [
@@ -393,10 +393,10 @@ export function ReferenceDataConsole({
             role="tab"
             aria-selected={activeTab === tabKey}
             onClick={() => setActiveTab(tabKey)}
-            className={`rounded-lg px-4 py-2 text-sm font-semibold ${
+            className={`rounded-xl px-4 py-2 text-sm font-semibold transition-all duration-150 ${
               activeTab === tabKey
-                ? "bg-sky-700 text-white"
-                : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                ? "bg-indigo-800 text-white shadow-xs"
+                : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
             }`}
           >
             {label}
@@ -405,10 +405,10 @@ export function ReferenceDataConsole({
       </div>
 
       {activeTab === "departments" ? (
-        <div className="space-y-6">
+        <div className="cp-fade-in space-y-6">
           <form
             onSubmit={(e) => void handleDepartmentSubmit(e)}
-            className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs sm:grid-cols-3"
+            className="grid gap-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs sm:grid-cols-3"
           >
             <div>
               <label
@@ -454,7 +454,7 @@ export function ReferenceDataConsole({
               <button
                 type="submit"
                 disabled={busy}
-                className="ml-auto rounded-lg bg-sky-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+                className="ml-auto rounded-xl bg-indigo-800 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-900 disabled:opacity-50"
               >
                 Save Department
               </button>
@@ -472,10 +472,10 @@ export function ReferenceDataConsole({
       ) : null}
 
       {activeTab === "categories" ? (
-        <div className="space-y-6">
+        <div className="cp-fade-in space-y-6">
           <form
             onSubmit={(e) => void handleCategorySubmit(e)}
-            className="grid gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs sm:grid-cols-2 lg:grid-cols-4"
+            className="grid gap-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs sm:grid-cols-2 lg:grid-cols-4"
           >
             <div>
               <label
@@ -550,7 +550,7 @@ export function ReferenceDataConsole({
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded-lg bg-sky-700 px-4 py-1.5 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+                className="rounded-xl bg-indigo-800 px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-900 disabled:opacity-50"
               >
                 Save Category
               </button>
@@ -568,10 +568,10 @@ export function ReferenceDataConsole({
       ) : null}
 
       {activeTab === "policies" ? (
-        <div className="space-y-6">
+        <div className="cp-fade-in space-y-6">
           <form
             onSubmit={(e) => void handlePolicySubmit(e)}
-            className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+            className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs"
           >
             <div>
               <label
@@ -1051,7 +1051,7 @@ export function ReferenceDataConsole({
             <button
               type="submit"
               disabled={busy}
-              className="rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+              className="rounded-xl bg-indigo-800 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-900 disabled:opacity-50"
             >
               {busy ? "Saving policy..." : "Upsert Policy Configuration"}
             </button>

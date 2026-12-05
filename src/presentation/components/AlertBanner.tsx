@@ -4,11 +4,26 @@ import type { ReactNode } from "react";
 
 export type AlertVariant = "info" | "success" | "warning" | "error";
 
-const VARIANT_CLASSES: Record<AlertVariant, string> = {
-  info: "border-sky-200 bg-sky-50 text-sky-900",
-  success: "border-emerald-200 bg-emerald-50 text-emerald-900",
-  warning: "border-amber-200 bg-amber-50 text-amber-950",
-  error: "border-rose-200 bg-rose-50 text-rose-900",
+const VARIANT_CLASSES: Record<
+  AlertVariant,
+  { readonly container: string; readonly badge: string }
+> = {
+  info: {
+    container: "border-indigo-200 bg-indigo-50/90 text-indigo-950",
+    badge: "bg-indigo-700 text-white",
+  },
+  success: {
+    container: "border-emerald-200 bg-emerald-50/90 text-emerald-950",
+    badge: "bg-emerald-700 text-white",
+  },
+  warning: {
+    container: "border-amber-300 bg-amber-50/90 text-amber-950",
+    badge: "bg-amber-700 text-white",
+  },
+  error: {
+    container: "border-rose-200 bg-rose-50/95 text-rose-950",
+    badge: "bg-rose-700 text-white",
+  },
 };
 
 export interface AlertBannerProps {
@@ -29,24 +44,42 @@ export function AlertBanner({
   className = "",
 }: AlertBannerProps) {
   const isError = variant === "error";
+  const styles = VARIANT_CLASSES[variant];
+  const glyph =
+    variant === "success"
+      ? "✓"
+      : variant === "error"
+        ? "!"
+        : variant === "warning"
+          ? "!"
+          : "i";
+
   return (
     <div
       role={isError ? "alert" : "status"}
       aria-live={isError ? "assertive" : "polite"}
-      className={`rounded-lg border px-4 py-3 text-sm ${VARIANT_CLASSES[variant]} ${className}`}
+      className={`cp-fade-in rounded-xl border px-4 py-3 text-sm shadow-2xs ${styles.container} ${className}`}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-1">
-          {title ? <p className="font-semibold">{title}</p> : null}
-          <p className="break-words">{message}</p>
-          {action ? <div className="pt-1">{action}</div> : null}
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+          <span
+            aria-hidden="true"
+            className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${styles.badge}`}
+          >
+            {glyph}
+          </span>
+          <div className="min-w-0 flex-1 space-y-1">
+            {title ? <p className="font-semibold">{title}</p> : null}
+            <p className="break-words">{message}</p>
+            {action ? <div className="pt-1.5">{action}</div> : null}
+          </div>
         </div>
         {onDismiss ? (
           <button
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss notification"
-            className="shrink-0 rounded px-2 py-1 text-xs font-medium opacity-80 hover:bg-black/5 hover:opacity-100"
+            className="shrink-0 rounded-md px-2 py-1 text-xs font-medium opacity-80 transition-colors hover:bg-black/5 hover:opacity-100"
           >
             Close
           </button>

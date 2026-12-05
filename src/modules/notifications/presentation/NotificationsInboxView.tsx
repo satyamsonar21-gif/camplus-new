@@ -88,16 +88,30 @@ export function NotificationsInboxView({
       key: "eventType",
       header: "Event",
       render: (item) => (
-        <div>
-          <p className="font-semibold text-slate-900">{item.eventType}</p>
-          {item.complaintId ? (
-            <Link
-              href={`${complaintDetailBasePath}/${item.complaintId}`}
-              className="text-xs font-medium text-sky-700 hover:underline"
-            >
-              Open complaint
-            </Link>
+        <div className="flex items-start gap-2">
+          {!item.readAt ? (
+            <span
+              aria-hidden="true"
+              className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-700"
+            />
           ) : null}
+          <div>
+            <p
+              className={`font-semibold ${
+                item.readAt ? "text-slate-700" : "text-slate-900"
+              }`}
+            >
+              {item.eventType}
+            </p>
+            {item.complaintId ? (
+              <Link
+                href={`${complaintDetailBasePath}/${item.complaintId}`}
+                className="text-xs font-medium text-indigo-800 hover:underline"
+              >
+                Open complaint &rarr;
+              </Link>
+            ) : null}
+          </div>
         </div>
       ),
     },
@@ -105,7 +119,7 @@ export function NotificationsInboxView({
       key: "channel",
       header: "Channel",
       render: (item) => (
-        <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs">
+        <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
           {item.channel}
         </span>
       ),
@@ -131,7 +145,7 @@ export function NotificationsInboxView({
             type="button"
             disabled={busyId === item.id}
             onClick={() => void handleMarkRead(item.id)}
-            className="rounded-md bg-sky-700 px-3 py-1 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+            className="rounded-lg bg-indigo-800 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-900 disabled:opacity-50"
           >
             {busyId === item.id ? "Updating..." : "Mark read"}
           </button>

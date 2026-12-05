@@ -246,7 +246,7 @@ export function RoleGovernanceConsole({
       {/* Provision role form */}
       <form
         onSubmit={(e) => void handleProvisionSubmit(e)}
-        className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+        className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs"
       >
         <h2 className="text-base font-semibold text-slate-900">
           Provision Role Assignment
@@ -328,7 +328,7 @@ export function RoleGovernanceConsole({
         <button
           type="submit"
           disabled={busy || !targetUserId.trim()}
-          className="rounded-lg bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+          className="rounded-xl bg-indigo-800 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-900 disabled:opacity-50"
         >
           {busy ? "Provisioning..." : "Grant Approved Role"}
         </button>

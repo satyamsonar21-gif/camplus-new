@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { CampusRole } from "@/shared/domain";
 import { formatUtcToLocal, getRoleDisplayName } from "../formatting";
 import { AlertBanner, extractSafeApiError } from "./AlertBanner";
+import { RouteProgressBar } from "./PageTransition";
 
 export interface NavItem {
   readonly href: string;
@@ -41,6 +42,7 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [pendingFromPath, setPendingFromPath] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [bellOpen, setBellOpen] = useState(false);
@@ -70,6 +72,20 @@ export function AppShell({
       cancelled = true;
     };
   }, [pathname]);
+
+  const navPending = pendingFromPath !== null && pathname === pendingFromPath;
+
+  useEffect(() => {
+    if (!mobileNavOpen && !bellOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileNavOpen(false);
+        setBellOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [mobileNavOpen, bellOpen]);
 
   const unreadCount = notifications.filter((n) => !n.readAt).length;
 
@@ -116,7 +132,7 @@ export function AppShell({
   }
 
   const navContent = (
-    <nav aria-label={`${role} portal navigation`} className="space-y-1 p-4">
+    <nav aria-label={`${role} portal navigation`} className="space-y-1 p-3.5">
       {navItems.map((item) => {
         const active =
           pathname === item.href ||
@@ -125,15 +141,26 @@ export function AppShell({
           <Link
             key={item.href}
             href={item.href}
-            onClick={() => setMobileNavOpen(false)}
-            className={`block rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+            onClick={() => {
+              setMobileNavOpen(false);
+              if (pathname !== item.href) setPendingFromPath(pathname);
+            }}
+            className={`group flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-150 ${
               active
-                ? "bg-sky-700 text-white"
+                ? "bg-indigo-900 text-white shadow-xs"
                 : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
             }`}
             aria-current={active ? "page" : undefined}
           >
-            {item.label}
+            <span>{item.label}</span>
+            <span
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 rounded-full transition-all duration-150 ${
+                active
+                  ? "bg-teal-300 scale-100"
+                  : "bg-slate-400 scale-0 group-hover:scale-100"
+              }`}
+            />
           </Link>
         );
       })}
@@ -141,29 +168,49 @@ export function AppShell({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
+    <div className="min-h-screen bg-[#f4f6fb] text-slate-900 lg:flex">
+      <RouteProgressBar active={navPending} label="Navigating..." />
+
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex">
-        <div className="border-b border-slate-200 px-5 py-4">
-          <p className="text-base font-bold tracking-tight text-slate-900">
-            Campus Plus
-          </p>
-          <p className="mt-0.5 text-xs font-medium text-sky-800">
+      <aside className="hidden w-68 shrink-0 flex-col border-r border-slate-200/90 bg-white lg:flex">
+        <div className="border-b border-slate-200/80 px-5 py-4">
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-900 to-indigo-700 text-xs font-bold tracking-wider text-white shadow-xs"
+            >
+              CP
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold tracking-tight text-slate-900">
+                Campus Plus
+              </p>
+              <p className="truncate text-[11px] font-medium text-slate-500">
+                RCPIT, Shirpur
+              </p>
+            </div>
+          </div>
+          <p className="mt-2.5 inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-900">
             {getRoleDisplayName(role)}
           </p>
         </div>
+
         <div className="flex-1 overflow-y-auto">{navContent}</div>
-        <div className="border-t border-slate-200 p-4 text-xs text-slate-600">
-          <p className="font-semibold text-slate-800">{userFullName}</p>
+
+        <div className="border-t border-slate-200/80 bg-slate-50/60 p-4 text-xs text-slate-600">
+          <p className="font-semibold text-slate-900">{userFullName}</p>
           {departmentLabel ? (
-            <p className="mt-0.5 text-slate-500">Dept: {departmentLabel}</p>
+            <p className="mt-0.5 text-slate-600">Dept: {departmentLabel}</p>
           ) : null}
+          <p className="mt-1 text-[11px] text-slate-500">
+            Server-verified institutional access
+          </p>
         </div>
       </aside>
 
       {/* Main Content Wrapper */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
           <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
             <div className="flex items-center gap-3">
               <button
@@ -172,11 +219,15 @@ export function AppShell({
                 aria-expanded={mobileNavOpen}
                 aria-controls="mobile-role-drawer"
                 onClick={() => setMobileNavOpen((prev) => !prev)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 lg:hidden"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 lg:hidden"
               >
-                Menu
+                {mobileNavOpen ? "Close" : "Menu"}
               </button>
-              <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-900">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-900">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-indigo-700"
+                />
                 {role}
               </span>
               <span className="hidden text-sm font-medium text-slate-700 sm:inline">
@@ -188,11 +239,18 @@ export function AppShell({
               {notificationsHref ? (
                 <Link
                   href={notificationsHref}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  onClick={() => {
+                    if (pathname !== notificationsHref) setPendingFromPath(pathname);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                 >
                   <span>Notifications</span>
                   {unreadCount > 0 ? (
-                    <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] text-white">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 animate-pulse rounded-full bg-white"
+                      />
                       {unreadCount}
                     </span>
                   ) : null}
@@ -203,11 +261,15 @@ export function AppShell({
                   aria-expanded={bellOpen}
                   aria-controls="header-notification-popover"
                   onClick={() => setBellOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                 >
                   <span>Notifications</span>
                   {unreadCount > 0 ? (
-                    <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] text-white">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 animate-pulse rounded-full bg-white"
+                      />
                       {unreadCount}
                     </span>
                   ) : null}
@@ -218,7 +280,7 @@ export function AppShell({
                 type="button"
                 disabled={signingOut}
                 onClick={() => void handleSignOut()}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-slate-400 hover:bg-slate-100 disabled:opacity-50"
               >
                 {signingOut ? "Signing out..." : "Sign out"}
               </button>
@@ -227,16 +289,16 @@ export function AppShell({
                 <section
                   id="header-notification-popover"
                   aria-label="Recent notifications"
-                  className="absolute right-0 top-12 z-40 w-80 max-w-[90vw] rounded-xl border border-slate-200 bg-white p-3 shadow-lg"
+                  className="cp-drawer-down absolute right-0 top-12 z-40 w-84 max-w-[90vw] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl"
                 >
-                  <div className="mb-2 flex items-center justify-between">
+                  <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
                     <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-700">
                       Notifications ({unreadCount} unread)
                     </h2>
                     <button
                       type="button"
                       onClick={() => setBellOpen(false)}
-                      className="text-xs text-slate-500 hover:text-slate-800"
+                      className="rounded px-1.5 py-0.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
                     >
                       Close
                     </button>
@@ -245,7 +307,7 @@ export function AppShell({
                     <AlertBanner variant="error" message={notifError} />
                   ) : null}
                   {notifications.length === 0 ? (
-                    <p className="py-4 text-center text-xs text-slate-500">
+                    <p className="py-5 text-center text-xs text-slate-500">
                       No notifications yet.
                     </p>
                   ) : (
@@ -253,10 +315,10 @@ export function AppShell({
                       {notifications.map((item) => (
                         <li
                           key={item.id}
-                          className={`rounded-lg border p-2.5 ${
+                          className={`rounded-xl border p-2.5 transition-colors ${
                             item.readAt
                               ? "border-slate-200 bg-white text-slate-600"
-                              : "border-sky-200 bg-sky-50/70 text-slate-900"
+                              : "border-indigo-200 bg-indigo-50/70 text-slate-900"
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
@@ -270,7 +332,7 @@ export function AppShell({
                               <button
                                 type="button"
                                 onClick={() => void handleMarkRead(item.id)}
-                                className="rounded bg-white px-2 py-0.5 text-[11px] font-medium text-sky-800 ring-1 ring-sky-200 hover:bg-sky-50"
+                                className="rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-900 ring-1 ring-indigo-200 transition-colors hover:bg-indigo-50"
                               >
                                 Mark read
                               </button>
@@ -286,12 +348,19 @@ export function AppShell({
           </div>
 
           {mobileNavOpen ? (
-            <div
-              id="mobile-role-drawer"
-              className="border-t border-slate-200 bg-white lg:hidden"
-            >
-              {navContent}
-            </div>
+            <>
+              <div
+                aria-hidden="true"
+                onClick={() => setMobileNavOpen(false)}
+                className="cp-fade-in fixed inset-0 top-16 z-20 bg-slate-950/35 backdrop-blur-[2px] lg:hidden"
+              />
+              <div
+                id="mobile-role-drawer"
+                className="cp-drawer-down relative z-30 border-t border-slate-200 bg-white shadow-lg lg:hidden"
+              >
+                {navContent}
+              </div>
+            </>
           ) : null}
         </header>
 

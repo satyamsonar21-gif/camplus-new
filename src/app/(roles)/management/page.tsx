@@ -34,19 +34,23 @@ export default async function ManagementDashboardPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
+          staggerIndex={0}
           label="Active Departments"
           value={snapshot.departments.length}
         />
         <KpiCard
+          staggerIndex={1}
           label="Complaint Categories"
           value={snapshot.categories.length}
         />
         <KpiCard
+          staggerIndex={2}
           label="Pending Role Requests"
           value={pendingCount}
           tone={pendingCount > 0 ? "warning" : "default"}
         />
         <KpiCard
+          staggerIndex={3}
           label="Aggregated Cases"
           value={analytics.totalVisibleCount ?? supLabel}
           subtitle={`Privacy k = ${analytics.kAnonymityThresholdApplied}`}
@@ -56,12 +60,17 @@ export default async function ManagementDashboardPage() {
       <section className="grid gap-4 sm:grid-cols-2">
         <Link
           href="/management/reference-data"
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors hover:border-sky-300"
+          className="group rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
         >
-          <h2 className="text-base font-semibold text-slate-900">
-            Reference Data &amp; Policies
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-slate-900 group-hover:text-indigo-900">
+              Reference Data &amp; Policies
+            </h2>
+            <span aria-hidden="true" className="text-xs font-semibold text-indigo-700">
+              &rarr;
+            </span>
+          </div>
+          <p className="mt-1.5 text-sm text-slate-600">
             Manage departments, categories, SLA durations, business hours,
             holidays, escalation thresholds, and k-anonymity thresholds.
           </p>
@@ -69,12 +78,17 @@ export default async function ManagementDashboardPage() {
 
         <Link
           href="/management/roles"
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors hover:border-sky-300"
+          className="group rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
         >
-          <h2 className="text-base font-semibold text-slate-900">
-            Role Provisioning &amp; Governance
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-slate-900 group-hover:text-indigo-900">
+              Role Provisioning &amp; Governance
+            </h2>
+            <span aria-hidden="true" className="text-xs font-semibold text-indigo-700">
+              &rarr;
+            </span>
+          </div>
+          <p className="mt-1.5 text-sm text-slate-600">
             Approve Faculty, HOD, and Director role assignments and suspend or
             revoke compromised accounts.
           </p>
@@ -82,12 +96,17 @@ export default async function ManagementDashboardPage() {
 
         <Link
           href="/management/reports"
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors hover:border-sky-300"
+          className="group rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
         >
-          <h2 className="text-base font-semibold text-slate-900">
-            Aggregate Analytics Reports
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-slate-900 group-hover:text-indigo-900">
+              Aggregate Analytics Reports
+            </h2>
+            <span aria-hidden="true" className="text-xs font-semibold text-indigo-700">
+              &rarr;
+            </span>
+          </div>
+          <p className="mt-1.5 text-sm text-slate-600">
             Inspect institution-wide k-anonymized complaint cohorts and export
             CSV/JSON reports.
           </p>
@@ -95,12 +114,17 @@ export default async function ManagementDashboardPage() {
 
         <Link
           href="/management/audit-logs"
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors hover:border-sky-300"
+          className="group rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
         >
-          <h2 className="text-base font-semibold text-slate-900">
-            Administrative Audit Trail
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-slate-900 group-hover:text-indigo-900">
+              Administrative Audit Trail
+            </h2>
+            <span aria-hidden="true" className="text-xs font-semibold text-indigo-700">
+              &rarr;
+            </span>
+          </div>
+          <p className="mt-1.5 text-sm text-slate-600">
             Review immutable administrative change records and audit log access
             events (FR-036).
           </p>
