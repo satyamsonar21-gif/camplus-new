@@ -43,10 +43,10 @@ afterEach(() => {
 });
 
 describe("Migration Audit Remediations — SQL AST & Security Invariants", () => {
-  it("parses all 8 migrations with libpg-query and contains zero destructive table/schema drops", async () => {
+  it("parses all 9 migrations with libpg-query and contains zero destructive table/schema drops", async () => {
     const dir = path.join(ROOT, "supabase", "migrations");
     const files = fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-    expect(files).toHaveLength(8);
+    expect(files).toHaveLength(9);
 
     for (const file of files) {
       const sql = readMigration(file);
@@ -422,6 +422,54 @@ describe("Migration Audit Remediations — SQL AST & Security Invariants", () =>
     expect(sql000800).toContain(
       "REVOKE EXECUTE ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated"
     );
+  });
+
+  it("000900 idempotently updates complaints_select_scoped for INSERT RETURNING with zero destructive DDL", async () => {
+    const sql000900 = readMigration("20261205000900_fix_complaints_insert_returning_rls.sql");
+    const parsed = await parse(sql000900);
+    const stmts = parsed.stmts ?? [];
+    expect(stmts).toHaveLength(2);
+
+    const dropStmt = (
+      stmts[0] as {
+        stmt?: {
+          DropStmt?: {
+            removeType?: string;
+            missing_ok?: boolean;
+            objects?: Array<{
+              List?: { items?: Array<{ String?: { sval?: string } }> };
+            }>;
+          };
+        };
+      }
+    )?.stmt?.DropStmt;
+
+    expect(dropStmt?.removeType).toBe("OBJECT_POLICY");
+    expect(dropStmt?.missing_ok).toBe(true);
+    const dropParts =
+      dropStmt?.objects?.[0]?.List?.items?.map((item) => item.String?.sval) ?? [];
+    expect(dropParts).toEqual(["public", "complaints", "complaints_select_scoped"]);
+
+    const createPolicy = (
+      stmts[1] as {
+        stmt?: {
+          CreatePolicyStmt?: {
+            policy_name?: string;
+            cmd_name?: string;
+            table?: { schemaname?: string; relname?: string };
+          };
+        };
+      }
+    )?.stmt?.CreatePolicyStmt;
+
+    expect(createPolicy?.policy_name).toBe("complaints_select_scoped");
+    expect(createPolicy?.cmd_name).toBe("select");
+    expect(createPolicy?.table?.schemaname).toBe("public");
+    expect(createPolicy?.table?.relname).toBe("complaints");
+
+    expect(sql000900).toContain("creator_id = (select auth.uid())");
+    expect(sql000900).toContain("(select private.is_active_account())");
+    expect(sql000900).toContain("(select private.can_read_complaint(id))");
   });
 });
 
