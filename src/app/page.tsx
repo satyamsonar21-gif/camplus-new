@@ -19,6 +19,7 @@ import {
   LandingSecurityCard,
   LandingWorkspaceCard,
   LockIcon,
+  PublicLandingMobileNav,
   ShieldCheckIcon,
   SlidersIcon,
   UsersIcon,
@@ -211,10 +212,11 @@ export default async function HomePage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <PublicLandingMobileNav />
             <Link
               href="/login"
-              className="inline-flex items-center gap-2 rounded-xl bg-indigo-900 px-4 py-2 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-950 hover:shadow-md"
+              className="inline-flex items-center gap-2 rounded-xl bg-indigo-900 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-950 hover:shadow-md sm:px-4 sm:text-sm"
             >
               <span>Sign In</span>
               <ArrowRightIcon className="h-4 w-4" />
@@ -451,6 +453,15 @@ export default async function HomePage() {
             <a href="#security" className="hover:text-indigo-900">
               Security
             </a>
+            <Link href="/help" className="hover:text-indigo-900">
+              Help
+            </Link>
+            <Link href="/privacy" className="hover:text-indigo-900">
+              Privacy
+            </Link>
+            <Link href="/terms" className="hover:text-indigo-900">
+              Terms
+            </Link>
             <Link
               href="/login"
               className="font-semibold text-indigo-900 hover:underline"

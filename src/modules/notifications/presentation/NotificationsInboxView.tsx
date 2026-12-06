@@ -184,6 +184,57 @@ export function NotificationsInboxView({
         columns={columns}
         rows={data.items}
         getRowKey={(item) => String(item.id)}
+        renderMobileCard={(item) => (
+          <div className="space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                {!item.readAt ? (
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 shrink-0 rounded-full bg-indigo-700"
+                  />
+                ) : null}
+                <p
+                  className={`truncate text-sm font-semibold ${
+                    item.readAt ? "text-slate-700" : "text-slate-900"
+                  }`}
+                >
+                  {item.eventType}
+                </p>
+              </div>
+              <span className="shrink-0 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                {item.channel}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500">
+              {formatUtcToLocal(item.createdAt)}
+            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+              {item.complaintId ? (
+                <Link
+                  href={`${complaintDetailBasePath}/${item.complaintId}`}
+                  className="text-xs font-semibold text-indigo-800 hover:underline"
+                >
+                  Open complaint &rarr;
+                </Link>
+              ) : (
+                <span />
+              )}
+              {item.readAt ? (
+                <span className="text-xs text-slate-500">Read</span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busyId === item.id}
+                  onClick={() => void handleMarkRead(item.id)}
+                  className="rounded-lg bg-indigo-800 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-indigo-900 disabled:opacity-50"
+                >
+                  {busyId === item.id ? "Updating..." : "Mark read"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         loading={loading}
         emptyTitle="No notifications yet"
         emptyDescription="Updates on your complaints and clarifications will appear here."

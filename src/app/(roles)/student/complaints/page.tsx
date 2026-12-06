@@ -22,6 +22,14 @@ export default async function StudentComplaintsPage() {
       initialData={initialData}
       taxonomy={taxonomy}
       showDepartmentFilter={false}
+      quickPresets={[
+        { label: "All Cases", status: "" },
+        { label: "Submitted", status: "Submitted" },
+        { label: "In progress", status: "In progress" },
+        { label: "Awaiting Info", status: "Awaiting information" },
+        { label: "Resolved", status: "Resolved" },
+        { label: "Closed", status: "Closed" },
+      ]}
       primaryAction={{
         href: "/student/submit",
         label: "Submit Complaint",

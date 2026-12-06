@@ -33,10 +33,31 @@ export {
   type LifecycleStepperProps,
 } from "./components/LifecycleStepper";
 export {
+  ComplaintTimeline,
+  type ComplaintTimelineItem,
+  type ComplaintTimelineProps,
+} from "./components/ComplaintTimeline";
+export {
+  ComplaintWorkflowBriefing,
+  type ComplaintWorkflowBriefingProps,
+} from "./components/ComplaintWorkflowBriefing";
+export {
   DataTable,
   type DataTableColumn,
   type DataTableProps,
 } from "./components/DataTable";
+export {
+  ActionRequiredBanner,
+  type ActionRequiredBannerProps,
+} from "./components/ActionRequiredBanner";
+export {
+  Breadcrumbs,
+  type BreadcrumbsProps,
+} from "./components/Breadcrumbs";
+export {
+  ConflictModal,
+  type ConflictModalProps,
+} from "./components/ConflictModal";
 export {
   ConfirmDialog,
   type ConfirmDialogProps,
@@ -65,8 +86,10 @@ export {
   CopyIcon,
   EyeIcon,
   EyeOffIcon,
+  ExternalLinkIcon,
   FilePlusIcon,
   FolderCheckIcon,
+  HelpCircleIcon,
   InboxStackIcon,
   LayoutGridIcon,
   LockIcon,
@@ -77,6 +100,7 @@ export {
   SlidersIcon,
   SparklesIcon,
   UploadCloudIcon,
+  UserIcon,
   UsersIcon,
   XIcon,
   type IconProps,
@@ -89,6 +113,10 @@ export {
   type PageTransitionProps,
   type RouteProgressBarProps,
 } from "./components/PageTransition";
+export {
+  PublicLandingMobileNav,
+  PublicUtilityShell,
+} from "./components/PublicUtilityShell";
 export {
   HeroLifecyclePreview,
   LandingFeatureCard,

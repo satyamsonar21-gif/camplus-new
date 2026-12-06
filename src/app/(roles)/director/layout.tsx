@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AppShell } from "@/presentation";
+import { AppShell, getRoleNavItems } from "@/presentation";
 import { requireRoleAccess } from "../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
@@ -15,14 +15,7 @@ export default async function DirectorLayout({
     <AppShell
       role={actor.role}
       userFullName={actor.fullName}
-      navItems={[
-        { href: "/director", label: "Institution Oversight", icon: "overview" },
-        {
-          href: "/director/analytics",
-          label: "Institution Analytics",
-          icon: "analytics",
-        },
-      ]}
+      navItems={getRoleNavItems(actor.role)}
     >
       {children}
     </AppShell>

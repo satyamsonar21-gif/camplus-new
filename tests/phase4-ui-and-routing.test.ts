@@ -29,12 +29,18 @@ import {
 import { AnalyticsDashboardPanel } from "@/modules/analytics/presentation";
 import { LoginForm } from "@/modules/identity/presentation";
 import {
+  ActionRequiredBanner,
   AppShell,
+  Breadcrumbs,
+  ComplaintTimeline,
+  ComplaintWorkflowBriefing,
+  ConflictModal,
   KpiCard,
   LifecycleStepper,
   MotionProvider,
   ToastProvider,
   formatUtcToLocal,
+  getRoleNavItems,
   getRoleTheme,
 } from "@/presentation";
 
@@ -361,6 +367,8 @@ describe("Phase 4 — Closed Complaint Immutability & Student Redaction in UI", 
 
     expect(studentHtml).toContain("Technician dispatched for inspection.");
     expect(studentHtml).toContain("Which bay number in the lab is leaking?");
+    expect(studentHtml).toContain("Clarification replies open automatically");
+    expect(studentHtml).not.toContain("Send Response");
     expect(studentHtml).not.toContain(
       "CONFIDENTIAL_INTERNAL_MEMO_DO_NOT_SHOW_STUDENT"
     );
@@ -370,6 +378,23 @@ describe("Phase 4 — Closed Complaint Immutability & Student Redaction in UI", 
     expect(studentHtml).not.toContain("Confidential Internal Note");
     expect(studentHtml).not.toContain("Escalation Level");
     expect(studentHtml).not.toContain("Handlers only");
+
+    // Verify Student in Awaiting information sees active Send Response form
+    const awaitingDto = redactComplaintDetailForRole(
+      makeRawComplaint("Awaiting information"),
+      "Student"
+    );
+    const awaitingHtml = renderToStaticMarkup(
+      React.createElement(ComplaintDetailWorkspace, {
+        role: "Student",
+        backHref: "/student/complaints",
+        initialDetail: awaitingDto,
+        taxonomy: SAMPLE_TAXONOMY,
+        allowedTransitions: sampleTransitions,
+      })
+    );
+    expect(awaitingHtml).toContain("Send Response");
+    expect(awaitingHtml).toContain("Reply Requested");
 
     // Verify Faculty DOES receive internal telemetry and internal notes
     const facultyDto = redactComplaintDetailForRole(
@@ -390,6 +415,59 @@ describe("Phase 4 — Closed Complaint Immutability & Student Redaction in UI", 
     expect(facultyHtml).toContain("INTERNAL_HANDLERS_ONLY_NOTE_BUDGET_CONCERN");
     expect(facultyHtml).toContain("SLA Target");
     expect(facultyHtml).toContain("Mark as Resolved");
+    expect(facultyHtml).toContain("Workflow Status Updated");
+
+    // Verify reusable ComplaintTimeline & ComplaintWorkflowBriefing rendering
+    const timelineHtml = renderToStaticMarkup(
+      React.createElement(MotionProvider, null,
+        React.createElement(ComplaintTimeline, {
+          events: [
+            {
+              id: 1,
+              actionType: "RESOLUTION_DISPUTED",
+              fromStatus: "Resolved",
+              toStatus: "In progress",
+              summary: "Projector still flickers.",
+              actorRole: "Student",
+              createdAt: "2026-12-01T10:00:00Z",
+            },
+          ],
+          isStudent: true,
+          attachmentCount: 2,
+        })
+      )
+    );
+    expect(timelineHtml).toContain("Resolution Disputed (Reopened for Review)");
+    expect(timelineHtml).toContain("Reopened Stage");
+    expect(timelineHtml).not.toContain("Confidential Notes");
+
+    const briefingHtml = renderToStaticMarkup(
+      React.createElement(ComplaintWorkflowBriefing, {
+        role: "Director",
+        status: "Escalated",
+        hasAssignee: true,
+        currentAssigneeLabel: "Dr. Lab Coordinator (Faculty)",
+        slaDueAtLabel: "02 Dec 2026, 10:30 pm",
+        slaUrgencyLabel: "Overdue",
+        escalationLevel: 2,
+        wasReopened: true,
+        wasReassigned: true,
+        lastEvent: null,
+        latestEscalationEvent: {
+          id: 9,
+          actionType: "COMPLAINT_ESCALATED",
+          fromStatus: "In progress",
+          toStatus: "Escalated",
+          summary: "Requires hardware replacement approval.",
+          actorRole: "HOD",
+          createdAt: "2026-12-01T12:00:00Z",
+        },
+      })
+    );
+    expect(briefingHtml).toContain("SLA Overdue");
+    expect(briefingHtml).toContain("Reopened after Dispute");
+    expect(briefingHtml).toContain("Handler Reassigned");
+    expect(briefingHtml).toContain("Requires hardware replacement approval.");
   });
 
   it("renders k-anonymity suppression labels accurately in AnalyticsDashboardPanel", () => {
@@ -592,6 +670,41 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
     expect(uiHtml).toContain("42");
     expect(uiHtml).toContain("Escalated · L2");
     expect(uiHtml).toContain("Workflow Progression");
+
+    const bannerHtml = renderToStaticMarkup(
+      React.createElement(ActionRequiredBanner, {
+        resolvedCount: 2,
+        firstResolvedId: "res-1",
+        awaitingInfoCount: 1,
+        firstAwaitingInfoId: "aw-1",
+      })
+    );
+    expect(bannerHtml).toContain("Action Required (3 complaints)");
+    expect(bannerHtml).toContain("/student/complaints/aw-1");
+    expect(bannerHtml).toContain("/student/complaints/res-1");
+
+    expect(getRoleNavItems("HOD").some((n) => n.href === "/hod/analytics")).toBe(true);
+    expect(getRoleNavItems("Management" as CampusRole)).toBeUndefined();
+    expect(
+      getRoleNavItems("Institutional Management").some(
+        (n) => n.href === "/management/audit-logs"
+      )
+    ).toBe(true);
+    expect(
+      renderToStaticMarkup(
+        React.createElement(MotionProvider, null,
+          React.createElement(ConflictModal, {
+            open: true,
+            expectedVersion: 4,
+            onCancel: () => undefined,
+            onReload: () => undefined,
+          })
+        )
+      )
+    ).toContain("v4");
+    expect(
+      renderToStaticMarkup(React.createElement(Breadcrumbs))
+    ).toBe("");
   });
 });
 

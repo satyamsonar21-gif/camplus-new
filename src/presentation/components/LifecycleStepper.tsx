@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import type { ComplaintStatus } from "@/shared/domain";
-import { AlertTriangleIcon, ArrowRightIcon, CheckIcon, ClockIcon } from "./Icons";
+import { AlertTriangleIcon, ArrowRightIcon, CheckIcon, ClockIcon, LockIcon } from "./Icons";
 
 const CANONICAL_STAGES: readonly {
   readonly status: ComplaintStatus;
@@ -47,6 +47,8 @@ export interface LifecycleStepperProps {
   readonly status: ComplaintStatus;
   readonly escalationLevel?: number | null;
   readonly timelineStatuses?: readonly (ComplaintStatus | null)[];
+  readonly wasReopened?: boolean;
+  readonly isOverdue?: boolean;
 }
 
 function getMainStageIndex(
@@ -73,6 +75,8 @@ export function LifecycleStepper({
   status,
   escalationLevel,
   timelineStatuses = [],
+  wasReopened = false,
+  isOverdue = false,
 }: LifecycleStepperProps) {
   const activeIdx = getMainStageIndex(status, timelineStatuses);
   const progressRatio = activeIdx / (CANONICAL_STAGES.length - 1);
@@ -95,8 +99,20 @@ export function LifecycleStepper({
           Workflow Progression
         </span>
 
-        {activeBranches.length > 0 ? (
+        {activeBranches.length > 0 || wasReopened || isOverdue || status === "Closed" ? (
           <div className="flex flex-wrap items-center gap-1.5">
+            {wasReopened ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-950">
+                <ClockIcon className="h-3 w-3 shrink-0" />
+                <span>Reopened via Pre-Closure Dispute</span>
+              </span>
+            ) : null}
+            {isOverdue ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-100 px-2.5 py-0.5 text-[11px] font-semibold text-rose-950">
+                <AlertTriangleIcon className="h-3 w-3 shrink-0" />
+                <span>SLA Overdue</span>
+              </span>
+            ) : null}
             {activeBranches.map((branch) => {
               const isCurrent = branch.status === status;
               return (
@@ -122,6 +138,12 @@ export function LifecycleStepper({
                 </span>
               );
             })}
+            {status === "Closed" ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-zinc-300 bg-zinc-100 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-900">
+                <LockIcon className="h-3 w-3 shrink-0" />
+                <span>Closed · Immutable Archive</span>
+              </span>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -172,7 +194,15 @@ export function LifecycleStepper({
                           : "border-slate-300 bg-white text-slate-400"
                     }`}
                   >
-                    {isCompleted ? <CheckIcon className="h-3.5 w-3.5" /> : idx + 1}
+                    {isCompleted ? (
+                      stage.status === "Closed" ? (
+                        <LockIcon className="h-3.5 w-3.5" />
+                      ) : (
+                        <CheckIcon className="h-3.5 w-3.5" />
+                      )
+                    ) : (
+                      idx + 1
+                    )}
                   </span>
                 </div>
                 <span
@@ -185,7 +215,13 @@ export function LifecycleStepper({
                   {stage.label}
                 </span>
                 <span className="mt-0.5 text-[10px] text-slate-500">
-                  {stage.hint}
+                  {stage.status === "Closed" && status === "Closed"
+                    ? "Final & Locked"
+                    : isActiveHighlight
+                      ? "Current Stage"
+                      : isCompleted
+                        ? "Completed"
+                        : stage.hint}
                 </span>
               </li>
             );

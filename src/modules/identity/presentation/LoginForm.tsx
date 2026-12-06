@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { motion } from "framer-motion";
 import {
   AlertBanner,
@@ -23,13 +23,19 @@ const GOOGLE_OAUTH_ENABLED =
 export function LoginForm({ nextPath, oauthError }: LoginFormProps) {
   const router = useRouter();
   const emailId = useId();
+  const emailErrorId = useId();
   const passwordId = useId();
+  const passwordErrorId = useId();
+  const emailRef = useRef<HTMLInputElement | null>(null);
+  const passwordRef = useRef<HTMLInputElement | null>(null);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [emailInvalid, setEmailInvalid] = useState(false);
+  const [passwordInvalid, setPasswordInvalid] = useState(false);
   const [dismissedOauthWarning, setDismissedOauthWarning] = useState(false);
 
   const oauthWarningMessage =
@@ -40,9 +46,18 @@ export function LoginForm({ nextPath, oauthError }: LoginFormProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
+    setEmailInvalid(false);
+    setPasswordInvalid(false);
 
     if (!email.trim() || !password) {
+      setEmailInvalid(!email.trim());
+      setPasswordInvalid(!password);
       setErrorMessage("Please enter both your institutional email and password.");
+      if (!email.trim()) {
+        emailRef.current?.focus();
+      } else {
+        passwordRef.current?.focus();
+      }
       return;
     }
 
@@ -114,17 +129,32 @@ export function LoginForm({ nextPath, oauthError }: LoginFormProps) {
             Institutional Email
           </label>
           <input
+            ref={emailRef}
             id={emailId}
             name="email"
             type="email"
             autoComplete="email"
             required
+            aria-invalid={emailInvalid}
+            aria-describedby={emailInvalid ? emailErrorId : undefined}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (emailInvalid) setEmailInvalid(false);
+            }}
             placeholder="name@campus.edu"
             disabled={submitting}
-            className="mt-1.5 block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 shadow-2xs transition-all duration-150 placeholder:text-slate-400 focus:border-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 disabled:bg-slate-100"
+            className={`mt-1.5 block h-11 w-full rounded-xl border bg-white px-3.5 text-sm text-slate-900 shadow-2xs transition-all duration-150 placeholder:text-slate-400 focus:outline-none focus:ring-4 disabled:bg-slate-100 ${
+              emailInvalid
+                ? "border-rose-400 focus:border-rose-600 focus:ring-rose-500/15"
+                : "border-slate-300 focus:border-indigo-700 focus:ring-indigo-500/15"
+            }`}
           />
+          {emailInvalid ? (
+            <p id={emailErrorId} className="mt-1 text-xs font-medium text-rose-700">
+              Institutional email is required.
+            </p>
+          ) : null}
         </div>
 
         <div>
@@ -136,16 +166,26 @@ export function LoginForm({ nextPath, oauthError }: LoginFormProps) {
           </label>
           <div className="relative mt-1.5">
             <input
+              ref={passwordRef}
               id={passwordId}
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               required
+              aria-invalid={passwordInvalid}
+              aria-describedby={passwordInvalid ? passwordErrorId : undefined}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (passwordInvalid) setPasswordInvalid(false);
+              }}
               placeholder="Enter your password"
               disabled={submitting}
-              className="block h-11 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-11 text-sm text-slate-900 shadow-2xs transition-all duration-150 placeholder:text-slate-400 focus:border-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 disabled:bg-slate-100"
+              className={`block h-11 w-full rounded-xl border bg-white pl-3.5 pr-11 text-sm text-slate-900 shadow-2xs transition-all duration-150 placeholder:text-slate-400 focus:outline-none focus:ring-4 disabled:bg-slate-100 ${
+                passwordInvalid
+                  ? "border-rose-400 focus:border-rose-600 focus:ring-rose-500/15"
+                  : "border-slate-300 focus:border-indigo-700 focus:ring-indigo-500/15"
+              }`}
             />
             <button
               type="button"
@@ -162,6 +202,11 @@ export function LoginForm({ nextPath, oauthError }: LoginFormProps) {
               )}
             </button>
           </div>
+          {passwordInvalid ? (
+            <p id={passwordErrorId} className="mt-1 text-xs font-medium text-rose-700">
+              Password is required.
+            </p>
+          ) : null}
         </div>
 
         <motion.button
@@ -236,6 +281,11 @@ export function LoginForm({ nextPath, oauthError }: LoginFormProps) {
               Sign in above with your institutional email and password.
             </p>
           </div>
+          {passwordInvalid ? (
+            <p id={passwordErrorId} className="mt-1 text-xs font-medium text-rose-700">
+              Password is required.
+            </p>
+          ) : null}
         </div>
       )}
 

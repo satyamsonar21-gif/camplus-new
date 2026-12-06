@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   AlertBanner,
   DataTable,
@@ -16,10 +16,12 @@ export interface AdminAuditLogViewerProps {
 }
 
 export function AdminAuditLogViewer({ initialData }: AdminAuditLogViewerProps) {
+  const filterId = useId();
   const [data, setData] =
     useState<PaginatedResult<AdminAuditRecordDto>>(initialData);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
 
   async function loadPage(page: number) {
     setLoading(true);
@@ -43,6 +45,18 @@ export function AdminAuditLogViewer({ initialData }: AdminAuditLogViewerProps) {
       setLoading(false);
     }
   }
+
+  const filteredRows = useMemo(() => {
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) return data.items;
+    return data.items.filter(
+      (r) =>
+        r.actionType.toLowerCase().includes(trimmed) ||
+        r.entityName.toLowerCase().includes(trimmed) ||
+        r.entityId.toLowerCase().includes(trimmed) ||
+        r.actorRoleSnapshot.toLowerCase().includes(trimmed)
+    );
+  }, [data.items, query]);
 
   const columns: readonly DataTableColumn<AdminAuditRecordDto>[] = [
     {
@@ -90,14 +104,33 @@ export function AdminAuditLogViewer({ initialData }: AdminAuditLogViewerProps) {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Administrative Audit Trail
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Immutable log of role provisioning, status changes, policy updates,
-          and audit inspections (FR-036).
-        </p>
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Administrative Audit Trail
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Immutable log of role provisioning, status changes, policy updates,
+            and audit inspections (FR-036).
+          </p>
+        </div>
+
+        <div className="w-full sm:w-72">
+          <label
+            htmlFor={filterId}
+            className="block text-xs font-semibold text-slate-700"
+          >
+            Filter current page
+          </label>
+          <input
+            id={filterId}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Action, role, or entity..."
+            className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900"
+          />
+        </div>
       </div>
 
       {errorMessage ? (
@@ -111,10 +144,29 @@ export function AdminAuditLogViewer({ initialData }: AdminAuditLogViewerProps) {
       <DataTable
         caption="Administrative Audit Logs"
         columns={columns}
-        rows={data.items}
+        rows={filteredRows}
         getRowKey={(r) => String(r.id)}
+        renderMobileCard={(r) => (
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-xs text-slate-500">#{r.id}</span>
+              <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
+                {r.actionType}
+              </span>
+            </div>
+            <p className="text-sm font-semibold text-slate-900">
+              {r.actorRoleSnapshot}
+            </p>
+            <p className="truncate text-xs text-slate-600">
+              {r.entityName} ({r.entityId})
+            </p>
+            <p className="text-[11px] text-slate-500">
+              {formatUtcToLocal(r.createdAt)}
+            </p>
+          </div>
+        )}
         loading={loading}
-        emptyTitle="No administrative audit records recorded"
+        emptyTitle="No matching administrative audit records"
         pagination={{
           page: data.page,
           pageSize: data.pageSize,

@@ -5,14 +5,17 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import type { CampusRole } from "@/shared/domain";
-import { formatUtcToLocal, getRoleDisplayName } from "../formatting";
+import { formatUtcToLocal, getRoleDisplayName, getRoleHomePath } from "../formatting";
 import { getRoleTheme } from "../theme/role-theme";
 import { AlertBanner, extractSafeApiError } from "./AlertBanner";
+import { Breadcrumbs } from "./Breadcrumbs";
 import {
   BellIcon,
+  HelpCircleIcon,
   LogOutIcon,
   MenuIcon,
   PortalNavIcon,
+  UserIcon,
   XIcon,
   type PortalNavIconKey,
 } from "./Icons";
@@ -146,6 +149,35 @@ export function AppShell({
     });
   }
 
+  async function handleMarkAllVisibleRead() {
+    const unreadIds = notifications.filter((n) => !n.readAt).map((n) => n.id);
+    if (unreadIds.length === 0) return;
+    setNotifError(null);
+    const settled = await Promise.all(
+      unreadIds.map(async (id) => {
+        const res = await fetch("/api/notifications", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ notificationId: id }),
+        });
+        return res.ok ? id : null;
+      })
+    );
+    const markedSet = new Set(settled.filter((id): id is number => id !== null));
+    if (markedSet.size === 0) {
+      setNotifError("Unable to mark notifications as read.");
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    setNotifications((prev) =>
+      prev.map((item) => (markedSet.has(item.id) ? { ...item, readAt: nowIso } : item))
+    );
+    pushToast({
+      variant: "info",
+      title: `Marked ${markedSet.size} notification${markedSet.size === 1 ? "" : "s"} read`,
+    });
+  }
+
   async function handleSignOut() {
     setSigningOut(true);
     setSignOutError(null);
@@ -269,6 +301,33 @@ export function AppShell({
       <p className="mt-1 text-[11px] text-slate-500">
         Server-verified institutional access
       </p>
+      <div className="mt-2.5 flex items-center gap-3 border-t border-slate-200/80 pt-2.5 text-[11px] font-semibold">
+        <Link
+          href="/profile"
+          onClick={() => {
+            setMobileNavOpen(false);
+            if (pathname !== "/profile") setPendingFromPath(pathname);
+          }}
+          className="inline-flex items-center gap-1 text-slate-700 transition-colors hover:text-indigo-900 hover:underline"
+        >
+          <UserIcon className="h-3.5 w-3.5 shrink-0" />
+          <span>Profile</span>
+        </Link>
+        <span aria-hidden="true" className="text-slate-300">
+          &middot;
+        </span>
+        <Link
+          href="/help"
+          onClick={() => {
+            setMobileNavOpen(false);
+            if (pathname !== "/help") setPendingFromPath(pathname);
+          }}
+          className="inline-flex items-center gap-1 text-slate-700 transition-colors hover:text-indigo-900 hover:underline"
+        >
+          <HelpCircleIcon className="h-3.5 w-3.5 shrink-0" />
+          <span>Help</span>
+        </Link>
+      </div>
     </div>
   );
 
@@ -387,17 +446,28 @@ export function AppShell({
                     transition={{ type: "spring", stiffness: 420, damping: 32 }}
                     className="absolute right-0 top-12 z-40 w-84 max-w-[90vw] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl"
                   >
-                    <div className="mb-2.5 flex items-center justify-between border-b border-slate-100 pb-2">
+                    <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
                       <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-700">
                         Notifications ({unreadCount} unread)
                       </h2>
-                      <button
-                        type="button"
-                        onClick={() => setBellOpen(false)}
-                        className="rounded px-1.5 py-0.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
-                      >
-                        Close
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        {unreadCount > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleMarkAllVisibleRead()}
+                            className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-indigo-800 transition-colors hover:bg-indigo-50"
+                          >
+                            Mark all read
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => setBellOpen(false)}
+                          className="rounded px-1.5 py-0.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
+                        >
+                          Close
+                        </button>
+                      </div>
                     </div>
                     {notifError ? (
                       <AlertBanner variant="error" message={notifError} />
@@ -408,34 +478,59 @@ export function AppShell({
                       </p>
                     ) : (
                       <ul className="max-h-72 space-y-2 overflow-y-auto text-xs">
-                        {notifications.map((item) => (
-                          <li
-                            key={item.id}
-                            className={`rounded-xl border p-2.5 transition-colors ${
-                              item.readAt
-                                ? "border-slate-200 bg-white text-slate-600"
-                                : "border-indigo-200 bg-indigo-50/70 text-slate-900"
-                            }`}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <p className="font-semibold">{item.eventType}</p>
-                                <p className="text-[11px] text-slate-500">
-                                  {formatUtcToLocal(item.createdAt)}
-                                </p>
+                        {notifications.map((item) => {
+                          const canDeepLink =
+                            Boolean(item.complaintId) &&
+                            role !== "Institutional Management";
+                          const complaintHref = canDeepLink
+                            ? `${getRoleHomePath(role)}/complaints/${item.complaintId}`
+                            : null;
+
+                          return (
+                            <li
+                              key={item.id}
+                              className={`rounded-xl border p-2.5 transition-colors ${
+                                item.readAt
+                                  ? "border-slate-200 bg-white text-slate-600"
+                                  : "border-indigo-200 bg-indigo-50/70 text-slate-900"
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate font-semibold">
+                                    {item.eventType}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500">
+                                    {formatUtcToLocal(item.createdAt)}
+                                  </p>
+                                  {complaintHref ? (
+                                    <Link
+                                      href={complaintHref}
+                                      onClick={() => {
+                                        setBellOpen(false);
+                                        if (pathname !== complaintHref) {
+                                          setPendingFromPath(pathname);
+                                        }
+                                      }}
+                                      className="mt-1 inline-block text-[11px] font-semibold text-indigo-800 hover:underline"
+                                    >
+                                      View case &rarr;
+                                    </Link>
+                                  ) : null}
+                                </div>
+                                {!item.readAt ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleMarkRead(item.id)}
+                                    className="shrink-0 rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-900 ring-1 ring-indigo-200 transition-colors hover:bg-indigo-50"
+                                  >
+                                    Mark read
+                                  </button>
+                                ) : null}
                               </div>
-                              {!item.readAt ? (
-                                <button
-                                  type="button"
-                                  onClick={() => void handleMarkRead(item.id)}
-                                  className="rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-900 ring-1 ring-indigo-200 transition-colors hover:bg-indigo-50"
-                                >
-                                  Mark read
-                                </button>
-                              ) : null}
-                            </div>
-                          </li>
-                        ))}
+                            </li>
+                          );
+                        })}
                       </ul>
                     )}
                   </motion.section>
@@ -502,6 +597,7 @@ export function AppShell({
               onDismiss={() => setSignOutError(null)}
             />
           ) : null}
+          <Breadcrumbs />
           {children}
         </main>
       </div>

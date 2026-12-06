@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {
+  ActionRequiredBanner,
   ArrowRightIcon,
   CheckCircleIcon,
   ClockIcon,
@@ -18,9 +19,19 @@ export const dynamic = "force-dynamic";
 export default async function StudentDashboardPage() {
   const { actor, container } = await requireRoleAccess("Student");
 
-  const [summary, recent] = await Promise.all([
+  const [summary, recent, resolvedPending, awaitingInfoPending] = await Promise.all([
     getPersonalOverviewKpis(container, actor),
     container.listComplaintsUseCase.execute(actor, {}, { page: 1, pageSize: 5 }),
+    container.listComplaintsUseCase.execute(
+      actor,
+      { status: "Resolved" },
+      { page: 1, pageSize: 1 }
+    ),
+    container.listComplaintsUseCase.execute(
+      actor,
+      { status: "Awaiting information" },
+      { page: 1, pageSize: 1 }
+    ),
   ]);
 
   return (
@@ -73,6 +84,13 @@ export default async function StudentDashboardPage() {
         />
       </div>
 
+      <ActionRequiredBanner
+        resolvedCount={resolvedPending.totalCount}
+        firstResolvedId={resolvedPending.items[0]?.id ?? null}
+        awaitingInfoCount={awaitingInfoPending.totalCount}
+        firstAwaitingInfoId={awaitingInfoPending.items[0]?.id ?? null}
+      />
+
       <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-slate-900">
@@ -105,26 +123,44 @@ export default async function StudentDashboardPage() {
           </div>
         ) : (
           <ul className="divide-y divide-slate-100">
-            {recent.items.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-2 py-3 text-sm transition-colors hover:bg-indigo-50/40"
-              >
-                <div>
-                  <Link
-                    href={`/student/complaints/${item.id}`}
-                    className="font-semibold text-slate-900 hover:text-indigo-800 hover:underline"
-                  >
-                    {item.title}
-                  </Link>
-                  <p className="mt-0.5 font-mono text-xs text-slate-500">
-                    {item.trackingRef} &middot; Updated{" "}
-                    {formatUtcToLocal(item.updatedAt)}
-                  </p>
-                </div>
-                <StatusBadge status={item.status} />
-              </li>
-            ))}
+            {recent.items.map((item) => {
+              const nextCue =
+                item.status === "Awaiting information"
+                  ? "Reply requested"
+                  : item.status === "Resolved"
+                    ? "Verify resolution"
+                    : item.status === "Closed"
+                      ? "Final & closed"
+                      : "Track progress";
+              return (
+                <li
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg px-2 py-3 text-sm transition-colors hover:bg-indigo-50/40"
+                >
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      href={`/student/complaints/${item.id}`}
+                      className="font-semibold text-slate-900 hover:text-indigo-800 hover:underline"
+                    >
+                      {item.title}
+                    </Link>
+                    <p className="mt-0.5 font-mono text-xs text-slate-500">
+                      {item.trackingRef} &middot; Updated{" "}
+                      {formatUtcToLocal(item.updatedAt)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <StatusBadge status={item.status} />
+                    <Link
+                      href={`/student/complaints/${item.id}`}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-800 transition-colors hover:border-indigo-300 hover:bg-indigo-50"
+                    >
+                      {nextCue} &rarr;
+                    </Link>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

@@ -62,6 +62,14 @@ export default async function FacultyDashboardPage() {
         initialData={initialData}
         taxonomy={taxonomy}
         showDepartmentFilter={false}
+        quickPresets={[
+          { label: "All Assigned", status: "" },
+          { label: "Assigned", status: "Assigned" },
+          { label: "In progress", status: "In progress" },
+          { label: "Awaiting Info", status: "Awaiting information" },
+          { label: "Escalated", status: "Escalated" },
+          { label: "Resolved", status: "Resolved" },
+        ]}
         emptyTitle="No complaints currently assigned"
         emptyDescription="Cases assigned to you by your HOD or Director will appear here."
       />

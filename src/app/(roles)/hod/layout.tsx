@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AppShell } from "@/presentation";
+import { AppShell, getRoleNavItems } from "@/presentation";
 import { requireRoleAccess } from "../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
@@ -16,14 +16,7 @@ export default async function HodLayout({
       role={actor.role}
       userFullName={actor.fullName}
       departmentLabel={actor.departmentId ? "Department Head" : null}
-      navItems={[
-        { href: "/hod", label: "Department Queue", icon: "complaints" },
-        {
-          href: "/hod/analytics",
-          label: "Department Analytics",
-          icon: "analytics",
-        },
-      ]}
+      navItems={getRoleNavItems(actor.role)}
     >
       {children}
     </AppShell>

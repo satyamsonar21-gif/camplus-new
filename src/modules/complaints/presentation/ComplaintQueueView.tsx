@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   AlertBanner,
   DataTable,
@@ -16,6 +16,21 @@ import { COMPLAINT_STATUSES, type ComplaintStatus } from "@/shared/domain";
 import type { ComplaintSummaryDto } from "../application";
 import type { ComplaintTaxonomyView } from "./types";
 
+export interface QueueQuickPreset {
+  readonly label: string;
+  readonly status?: ComplaintStatus | "";
+  readonly priority?: string;
+}
+
+const DEFAULT_QUICK_PRESETS: readonly QueueQuickPreset[] = [
+  { label: "All", status: "" },
+  { label: "Submitted", status: "Submitted" },
+  { label: "In progress", status: "In progress" },
+  { label: "Awaiting Info", status: "Awaiting information" },
+  { label: "Escalated", status: "Escalated" },
+  { label: "Resolved", status: "Resolved" },
+];
+
 export interface ComplaintQueueViewProps {
   readonly heading: string;
   readonly description: string;
@@ -23,6 +38,7 @@ export interface ComplaintQueueViewProps {
   readonly initialData: PaginatedResult<ComplaintSummaryDto>;
   readonly taxonomy: ComplaintTaxonomyView;
   readonly showDepartmentFilter?: boolean;
+  readonly quickPresets?: readonly QueueQuickPreset[];
   readonly primaryAction?: {
     readonly href: string;
     readonly label: string;
@@ -38,6 +54,7 @@ export function ComplaintQueueView({
   initialData,
   taxonomy,
   showDepartmentFilter = true,
+  quickPresets = DEFAULT_QUICK_PRESETS,
   primaryAction,
   emptyTitle = "No complaints match your filters",
   emptyDescription = "Adjust your search criteria or check back later.",
@@ -67,6 +84,32 @@ export function ComplaintQueueView({
     [taxonomy.categories]
   );
 
+  const syncUrlParams = useCallback(
+    (next: {
+      page: number;
+      search: string;
+      status: ComplaintStatus | "";
+      priority: string;
+      departmentId: string;
+      categoryId: string;
+    }) => {
+      if (typeof window === "undefined") return;
+      const params = new URLSearchParams();
+      if (next.search.trim()) params.set("search", next.search.trim());
+      if (next.status) params.set("status", next.status);
+      if (next.priority) params.set("priority", next.priority);
+      if (next.departmentId) params.set("departmentId", next.departmentId);
+      if (next.categoryId) params.set("categoryId", next.categoryId);
+      if (next.page > 1) params.set("page", String(next.page));
+      const qs = params.toString();
+      const targetUrl = qs
+        ? `${window.location.pathname}?${qs}`
+        : window.location.pathname;
+      window.history.replaceState(null, "", targetUrl);
+    },
+    []
+  );
+
   const fetchComplaints = useCallback(
     async (
       page: number,
@@ -76,7 +119,8 @@ export function ComplaintQueueView({
         priority?: string;
         departmentId?: string;
         categoryId?: string;
-      }
+      },
+      options?: { readonly skipUrlSync?: boolean }
     ) => {
       setLoading(true);
       setErrorMessage(null);
@@ -96,6 +140,17 @@ export function ComplaintQueueView({
         if (pr) params.set("priority", pr);
         if (dp) params.set("departmentId", dp);
         if (ct) params.set("categoryId", ct);
+
+        if (!options?.skipUrlSync) {
+          syncUrlParams({
+            page,
+            search: s,
+            status: st,
+            priority: pr,
+            departmentId: dp,
+            categoryId: ct,
+          });
+        }
 
         const res = await fetch(`/api/complaints?${params.toString()}`);
         const payload = await res.json().catch(() => null);
@@ -120,8 +175,59 @@ export function ComplaintQueueView({
       priority,
       departmentFilter,
       categoryFilter,
+      syncUrlParams,
     ]
   );
+
+  // Hydrate filters from URL query string on deep links / browser back navigation
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const urlStatusRaw = sp.get("status") ?? "";
+    const validStatus = (COMPLAINT_STATUSES as readonly string[]).includes(
+      urlStatusRaw
+    )
+      ? (urlStatusRaw as ComplaintStatus)
+      : "";
+    const urlSearch = sp.get("search") ?? "";
+    const urlPriority = sp.get("priority") ?? "";
+    const urlDept = sp.get("departmentId") ?? "";
+    const urlCat = sp.get("categoryId") ?? "";
+    const rawPage = Number(sp.get("page") ?? "1");
+    const urlPage = Number.isFinite(rawPage) && rawPage > 1 ? Math.floor(rawPage) : 1;
+
+    if (
+      urlSearch ||
+      validStatus ||
+      urlPriority ||
+      urlDept ||
+      urlCat ||
+      urlPage > 1
+    ) {
+      const timer = window.setTimeout(() => {
+        setSearch(urlSearch);
+        setStatus(validStatus);
+        setPriority(urlPriority);
+        setDepartmentFilter(urlDept);
+        setCategoryFilter(urlCat);
+        void fetchComplaints(
+          urlPage,
+          {
+            search: urlSearch,
+            status: validStatus,
+            priority: urlPriority,
+            departmentId: urlDept,
+            categoryId: urlCat,
+          },
+          { skipUrlSync: true }
+        );
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+    // Run only once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function handleResetFilters() {
     setSearch("");
@@ -228,6 +334,47 @@ export function ComplaintQueueView({
           </Link>
         ) : null}
       </div>
+
+      {/* Quick-Filter Preset Tabs */}
+      {quickPresets.length > 0 ? (
+        <div
+          role="group"
+          aria-label="Quick status filters"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {quickPresets.map((preset) => {
+            const targetStatus = preset.status ?? "";
+            const targetPriority = preset.priority ?? "";
+            const isActive = targetPriority
+              ? priority === targetPriority && !status
+              : status === targetStatus && !priority;
+
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                disabled={loading}
+                aria-pressed={isActive}
+                onClick={() => {
+                  setStatus(targetStatus);
+                  setPriority(targetPriority);
+                  void fetchComplaints(1, {
+                    status: targetStatus,
+                    priority: targetPriority,
+                  });
+                }}
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] disabled:opacity-60 ${
+                  isActive
+                    ? "border-indigo-900 bg-indigo-900 text-white shadow-2xs"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-950"
+                }`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       {/* Filters */}
       <form
@@ -399,6 +546,41 @@ export function ComplaintQueueView({
         columns={columns}
         rows={data.items}
         getRowKey={(row) => row.id}
+        renderMobileCard={(row) => (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Link
+                href={`${detailBasePath}/${row.id}`}
+                className="font-mono text-xs font-semibold text-indigo-800 hover:underline"
+              >
+                {row.trackingRef}
+              </Link>
+              <StatusBadge status={row.status} />
+            </div>
+            <Link
+              href={`${detailBasePath}/${row.id}`}
+              className="block text-sm font-semibold leading-snug text-slate-900 hover:text-indigo-800 hover:underline"
+            >
+              {row.title}
+            </Link>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+              <span className="min-w-0 truncate">
+                {deptNames.get(row.departmentId) ?? "Department"} &middot;{" "}
+                {catNames.get(row.categoryId) ?? "Category"}
+              </span>
+              <PriorityBadge priority={row.priority} />
+            </div>
+            <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-500">
+              <span>Updated {formatUtcToLocal(row.updatedAt)}</span>
+              <Link
+                href={`${detailBasePath}/${row.id}`}
+                className="font-semibold text-indigo-800 hover:underline"
+              >
+                Open case &rarr;
+              </Link>
+            </div>
+          </div>
+        )}
         loading={loading}
         emptyTitle={emptyTitle}
         emptyDescription={emptyDescription}

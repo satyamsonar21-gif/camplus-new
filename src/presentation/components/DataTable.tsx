@@ -14,6 +14,7 @@ export interface DataTableProps<T> {
   readonly columns: readonly DataTableColumn<T>[];
   readonly rows: readonly T[];
   readonly getRowKey: (row: T) => string;
+  readonly renderMobileCard?: (row: T) => ReactNode;
   readonly loading?: boolean;
   readonly emptyTitle?: string;
   readonly emptyDescription?: string;
@@ -30,6 +31,7 @@ export function DataTable<T>({
   columns,
   rows,
   getRowKey,
+  renderMobileCard,
   loading = false,
   emptyTitle = "No records found",
   emptyDescription = "Try adjusting filters or check back later.",
@@ -39,9 +41,57 @@ export function DataTable<T>({
     ? Math.max(1, Math.ceil(pagination.totalCount / pagination.pageSize))
     : 1;
 
+  const emptyBlock = (
+    <div className="mx-auto flex max-w-sm flex-col items-center px-4 py-12 text-center text-slate-600">
+      <div
+        aria-hidden="true"
+        className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500"
+      >
+        <svg viewBox="0 0 20 20" fill="currentColor" className="h-5 w-5">
+          <path
+            fillRule="evenodd"
+            d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z"
+            clipRule="evenodd"
+          />
+        </svg>
+      </div>
+      <p className="font-semibold text-slate-900">{emptyTitle}</p>
+      <p className="mt-1 text-xs text-slate-600">{emptyDescription}</p>
+    </div>
+  );
+
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-xs">
-      <div className="overflow-x-auto">
+      {renderMobileCard ? (
+        <div className="md:hidden">
+          {loading ? (
+            <div className="divide-y divide-slate-100" aria-hidden="true">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div key={`m-skeleton-${idx}`} className="space-y-2.5 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="cp-shimmer h-4 w-28 rounded" />
+                    <div className="cp-shimmer h-5 w-20 rounded-full" />
+                  </div>
+                  <div className="cp-shimmer h-4 w-3/4 rounded" />
+                  <div className="cp-shimmer h-3 w-1/2 rounded" />
+                </div>
+              ))}
+            </div>
+          ) : rows.length === 0 ? (
+            emptyBlock
+          ) : (
+            <ul className="divide-y divide-slate-100" aria-label={caption}>
+              {rows.map((row) => (
+                <li key={getRowKey(row)} className="p-4">
+                  {renderMobileCard(row)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+
+      <div className={renderMobileCard ? "hidden overflow-x-auto md:block" : "overflow-x-auto"}>
         <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
           <caption className="sr-only">{caption}</caption>
           <thead className="bg-slate-50/90 text-xs font-semibold uppercase tracking-wide text-slate-600">
@@ -72,33 +122,7 @@ export function DataTable<T>({
               ))
             ) : rows.length === 0 ? (
               <tr>
-                <td
-                  colSpan={columns.length}
-                  className="px-4 py-12 text-center text-slate-600"
-                >
-                  <div className="mx-auto flex max-w-sm flex-col items-center">
-                    <div
-                      aria-hidden="true"
-                      className="mb-3 flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500"
-                    >
-                      <svg
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                        className="h-5 w-5"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    </div>
-                    <p className="font-semibold text-slate-900">{emptyTitle}</p>
-                    <p className="mt-1 text-xs text-slate-600">
-                      {emptyDescription}
-                    </p>
-                  </div>
-                </td>
+                <td colSpan={columns.length}>{emptyBlock}</td>
               </tr>
             ) : (
               rows.map((row) => (

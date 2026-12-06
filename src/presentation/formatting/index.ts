@@ -60,6 +60,92 @@ export function formatUtcToLocal(isoString: string | null | undefined): string {
   );
 }
 
+export interface RolePortalNavItem {
+  readonly href: string;
+  readonly label: string;
+  readonly icon:
+    | "overview"
+    | "submit"
+    | "complaints"
+    | "notifications"
+    | "analytics"
+    | "reference-data"
+    | "roles"
+    | "audit-logs";
+}
+
+export function getRoleNavItems(role: CampusRole): readonly RolePortalNavItem[] {
+  switch (role) {
+    case "Student":
+      return [
+        { href: "/student", label: "Overview", icon: "overview" },
+        { href: "/student/submit", label: "Submit Complaint", icon: "submit" },
+        {
+          href: "/student/complaints",
+          label: "My Complaints",
+          icon: "complaints",
+        },
+        {
+          href: "/student/notifications",
+          label: "Notifications",
+          icon: "notifications",
+        },
+      ];
+    case "Faculty":
+      return [{ href: "/faculty", label: "Assigned Queue", icon: "complaints" }];
+    case "HOD":
+      return [
+        { href: "/hod", label: "Department Queue", icon: "complaints" },
+        {
+          href: "/hod/analytics",
+          label: "Department Analytics",
+          icon: "analytics",
+        },
+      ];
+    case "Director":
+      return [
+        {
+          href: "/director",
+          label: "Institution Oversight",
+          icon: "overview",
+        },
+        {
+          href: "/director/analytics",
+          label: "Institution Analytics",
+          icon: "analytics",
+        },
+      ];
+    case "Institutional Management":
+      return [
+        {
+          href: "/management",
+          label: "Governance Overview",
+          icon: "overview",
+        },
+        {
+          href: "/management/reference-data",
+          label: "Reference Data & Policies",
+          icon: "reference-data",
+        },
+        {
+          href: "/management/roles",
+          label: "Role Provisioning",
+          icon: "roles",
+        },
+        {
+          href: "/management/reports",
+          label: "Aggregate Reports",
+          icon: "analytics",
+        },
+        {
+          href: "/management/audit-logs",
+          label: "Admin Audit Logs",
+          icon: "audit-logs",
+        },
+      ];
+  }
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;

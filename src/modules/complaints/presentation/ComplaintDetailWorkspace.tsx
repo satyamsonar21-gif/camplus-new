@@ -2,18 +2,24 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useMemo, useState, type FormEvent } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertBanner,
   AttachmentUploader,
   CheckIcon,
+  ComplaintTimeline,
+  ComplaintWorkflowBriefing,
   ConfirmDialog,
+  ConflictModal,
   CopyIcon,
+  ExternalLinkIcon,
+  EyeIcon,
   LifecycleStepper,
   LockIcon,
   PriorityBadge,
   StatusBadge,
+  XIcon,
   extractSafeApiError,
   formatBytes,
   formatUtcToLocal,
@@ -59,6 +65,40 @@ export function ComplaintDetailWorkspace({
   const [resolutionSummary, setResolutionSummary] = useState("");
   const [internalNote, setInternalNote] = useState("");
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
+
+  // Optimistic Concurrency (409) & Inline Evidence Preview
+  const [conflictOpen, setConflictOpen] = useState(false);
+  const [conflictDetail, setConflictDetail] = useState<string | null>(null);
+  const [reloadingConflict, setReloadingConflict] = useState(false);
+  const [clientNowMs, setClientNowMs] = useState<number | null>(null);
+  const [previewLoadingId, setPreviewLoadingId] = useState<string | null>(null);
+  const [previewAttachment, setPreviewAttachment] = useState<{
+    readonly url: string;
+    readonly filename: string;
+    readonly mimeType: string;
+  } | null>(null);
+
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(() => {
+      setClientNowMs(Date.now());
+    });
+    const interval = window.setInterval(() => {
+      setClientNowMs(Date.now());
+    }, 60_000);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearInterval(interval);
+    };
+  }, [detail.updatedAt]);
+
+  useEffect(() => {
+    if (!previewAttachment) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPreviewAttachment(null);
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [previewAttachment]);
 
   // Triage override (HOD / Director)
   const [overridePriority, setOverridePriority] = useState(detail.priority);
@@ -164,7 +204,8 @@ export function ComplaintDetailWorkspace({
     url: string,
     method: "POST" | "PATCH",
     body: Record<string, unknown>,
-    successMsg: string
+    successMsg: string,
+    onSuccess?: () => void
   ) {
     setBusy(true);
     setErrorMessage(null);
@@ -177,16 +218,28 @@ export function ComplaintDetailWorkspace({
       });
       const payload = await res.json().catch(() => null);
       if (!res.ok) {
+        if (res.status === 409) {
+          setConflictDetail(
+            extractSafeApiError(
+              payload,
+              "This complaint was updated by another authorized actor."
+            )
+          );
+          setConflictOpen(true);
+          return false;
+        }
         setErrorMessage(extractSafeApiError(payload, "Action failed."));
         return false;
       }
+      await refreshDetail();
+      onSuccess?.();
+      setBusy(false);
       setSuccessMessage(successMsg);
       pushToast({
         variant: "success",
         title: successMsg,
         description: `${detail.trackingRef}`,
       });
-      await refreshDetail();
       return true;
     } catch {
       setErrorMessage("Network error while updating complaint.");
@@ -204,7 +257,7 @@ export function ComplaintDetailWorkspace({
         );
         return;
       }
-      const ok = await runMutation(
+      await runMutation(
         `/api/complaints/${detail.id}/resolve`,
         "POST",
         {
@@ -212,12 +265,12 @@ export function ComplaintDetailWorkspace({
           resolutionSummary: resolutionSummary.trim(),
           internalNote: internalNote.trim() || null,
         },
-        "Complaint marked as Resolved."
+        "Complaint marked as Resolved.",
+        () => {
+          setResolutionSummary("");
+          setInternalNote("");
+        }
       );
-      if (ok) {
-        setResolutionSummary("");
-        setInternalNote("");
-      }
       return;
     }
 
@@ -233,7 +286,7 @@ export function ComplaintDetailWorkspace({
       return;
     }
 
-    const ok = await runMutation(
+    await runMutation(
       `/api/complaints/${detail.id}`,
       "PATCH",
       {
@@ -241,11 +294,11 @@ export function ComplaintDetailWorkspace({
         toStatus: policy.toStatus,
         reason: transitionReason.trim() || null,
       },
-      `Status updated to ${policy.toStatus}.`
+      `Status updated to ${policy.toStatus}.`,
+      () => {
+        setTransitionReason("");
+      }
     );
-    if (ok) {
-      setTransitionReason("");
-    }
   }
 
   async function handleDownloadAttachment(attachmentId: string) {
@@ -262,6 +315,33 @@ export function ComplaintDetailWorkspace({
     window.open(signedUrl, "_blank", "noopener,noreferrer");
   }
 
+  async function handlePreviewAttachment(att: {
+    readonly id: string;
+    readonly originalFilename: string;
+    readonly mimeType: string;
+  }) {
+    setErrorMessage(null);
+    setPreviewLoadingId(att.id);
+    try {
+      const res = await fetch(`/api/attachments/${att.id}/signed-url`);
+      const payload = await res.json().catch(() => null);
+      if (!res.ok || !payload) {
+        setErrorMessage(
+          extractSafeApiError(payload, "Unable to authorize attachment preview.")
+        );
+        return;
+      }
+      const { signedUrl } = payload as { signedUrl: string };
+      setPreviewAttachment({
+        url: signedUrl,
+        filename: att.originalFilename,
+        mimeType: att.mimeType,
+      });
+    } finally {
+      setPreviewLoadingId(null);
+    }
+  }
+
   async function handleClarificationSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!clarificationBody.trim()) {
@@ -274,7 +354,7 @@ export function ComplaintDetailWorkspace({
         ? "handler_note"
         : "request";
 
-    const ok = await runMutation(
+    await runMutation(
       `/api/complaints/${detail.id}/clarifications`,
       "POST",
       {
@@ -283,11 +363,11 @@ export function ComplaintDetailWorkspace({
         body: clarificationBody.trim(),
         expectedVersion: detail.version,
       },
-      isStudent ? "Response submitted." : "Note posted."
+      isStudent ? "Response submitted." : "Note posted.",
+      () => {
+        setClarificationBody("");
+      }
     );
-    if (ok) {
-      setClarificationBody("");
-    }
   }
 
   const resolvePolicy = directTransitions.find((t) => t.toStatus === "Resolved");
@@ -295,6 +375,115 @@ export function ComplaintDetailWorkspace({
   const standardTransitions = directTransitions.filter(
     (t) => t.toStatus !== "Resolved" && t.toStatus !== "Closed"
   );
+  const hasWorkflowActions =
+    !isClosed &&
+    (directTransitions.length > 0 ||
+      isSupervisor ||
+      canAssign ||
+      canForward ||
+      canEscalate);
+
+  const slaBadge = useMemo(() => {
+    if (
+      isStudent ||
+      !detail.slaDueAt ||
+      detail.status === "Resolved" ||
+      detail.status === "Closed" ||
+      clientNowMs === null
+    ) {
+      return null;
+    }
+    const dueMs = Date.parse(detail.slaDueAt);
+    if (Number.isNaN(dueMs)) return null;
+    const diffMs = dueMs - clientNowMs;
+    if (diffMs < 0) {
+      return {
+        label: "Overdue" as const,
+        toneClass: "border-rose-300 bg-rose-50 text-rose-900",
+      };
+    }
+    if (diffMs <= 6 * 3_600_000) {
+      return {
+        label: "Due Soon" as const,
+        toneClass: "border-amber-300 bg-amber-50 text-amber-950",
+      };
+    }
+    return {
+      label: "On Track" as const,
+      toneClass: "border-emerald-200 bg-emerald-50 text-emerald-900",
+    };
+  }, [isStudent, detail.slaDueAt, detail.status, clientNowMs]);
+
+  const wasReopened = useMemo(
+    () =>
+      detail.timeline.some(
+        (evt) =>
+          evt.actionType === "RESOLUTION_DISPUTED" ||
+          (evt.fromStatus === "Resolved" &&
+            (evt.toStatus === "In progress" || evt.toStatus === "Under review"))
+      ),
+    [detail.timeline]
+  );
+
+  const wasReassigned = useMemo(
+    () =>
+      detail.timeline.some((evt) => evt.actionType === "COMPLAINT_REASSIGNED") ||
+      detail.timeline.filter((evt) => evt.actionType === "COMPLAINT_ASSIGNED").length > 1,
+    [detail.timeline]
+  );
+
+  const lastTimelineEvent =
+    detail.timeline.length > 0 ? detail.timeline[detail.timeline.length - 1] ?? null : null;
+
+  const latestEscalationEvent = useMemo(() => {
+    if (isStudent) return null;
+    for (let i = detail.timeline.length - 1; i >= 0; i -= 1) {
+      const evt = detail.timeline[i];
+      if (evt && (evt.actionType === "COMPLAINT_ESCALATED" || evt.toStatus === "Escalated")) {
+        return evt;
+      }
+    }
+    return null;
+  }, [detail.timeline, isStudent]);
+
+  const activeDisputePolicy = directTransitions.find(
+    (t) => t.disputeWindowHours !== null
+  );
+  const disputeWindowHours = activeDisputePolicy?.disputeWindowHours ?? null;
+
+  const disputeWindowState = useMemo(() => {
+    if (
+      detail.status !== "Resolved" ||
+      !detail.resolvedAt ||
+      disputeWindowHours === null ||
+      clientNowMs === null
+    ) {
+      return null;
+    }
+    const resolvedMs = Date.parse(detail.resolvedAt);
+    if (Number.isNaN(resolvedMs)) return null;
+    const deadlineMs = resolvedMs + disputeWindowHours * 3_600_000;
+    const remainingMs = deadlineMs - clientNowMs;
+    if (remainingMs <= 0) {
+      return { expired: true, label: "Pre-closure dispute window has expired." };
+    }
+    const hours = Math.floor(remainingMs / 3_600_000);
+    const minutes = Math.max(1, Math.floor((remainingMs % 3_600_000) / 60_000));
+    return {
+      expired: false,
+      label: `Verification & pre-closure dispute window active (~${hours}h ${minutes}m remaining)`,
+    };
+  }, [detail.status, detail.resolvedAt, disputeWindowHours, clientNowMs]);
+
+  const currentAssigneeLabel = detail.currentAssigneeId
+    ? (handlerNameMap.get(detail.currentAssigneeId) ?? "Assigned Handler")
+    : null;
+
+  const previewableMimeTypes = new Set([
+    "image/jpeg",
+    "image/png",
+    "application/pdf",
+  ]);
 
   return (
     <div className="space-y-6">
@@ -399,6 +588,30 @@ export function ComplaintDetailWorkspace({
             status={detail.status}
             escalationLevel={detail.escalationLevel}
             timelineStatuses={detail.timeline.map((evt) => evt.toStatus)}
+            wasReopened={wasReopened}
+            isOverdue={slaBadge?.label === "Overdue"}
+          />
+        </div>
+
+        <div className="mt-5">
+          <ComplaintWorkflowBriefing
+            role={role}
+            status={detail.status}
+            currentAssigneeLabel={currentAssigneeLabel}
+            hasAssignee={Boolean(detail.currentAssigneeId)}
+            slaDueAtLabel={
+              !isStudent && detail.slaDueAt
+                ? formatUtcToLocal(detail.slaDueAt)
+                : null
+            }
+            slaUrgencyLabel={slaBadge?.label ?? null}
+            escalationLevel={detail.escalationLevel}
+            resolvedAtIso={detail.resolvedAt}
+            disputeWindowHours={disputeWindowHours}
+            wasReopened={wasReopened}
+            wasReassigned={wasReassigned}
+            lastEvent={lastTimelineEvent}
+            latestEscalationEvent={latestEscalationEvent}
           />
         </div>
 
@@ -433,8 +646,15 @@ export function ComplaintDetailWorkspace({
             <>
               <div>
                 <dt className="font-semibold text-slate-500">SLA Target</dt>
-                <dd className="mt-1 text-sm text-slate-800">
-                  {formatUtcToLocal(detail.slaDueAt)}
+                <dd className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-800">
+                  <span>{formatUtcToLocal(detail.slaDueAt)}</span>
+                  {slaBadge ? (
+                    <span
+                      className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${slaBadge.toneClass}`}
+                    >
+                      {slaBadge.label}
+                    </span>
+                  ) : null}
                 </dd>
               </div>
               <div>
@@ -482,7 +702,7 @@ export function ComplaintDetailWorkspace({
         </div>
 
         {detail.resolutionSummary ? (
-          <div className="mt-5 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
+          <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-emerald-950">
                 Resolution Summary
@@ -496,437 +716,114 @@ export function ComplaintDetailWorkspace({
             <p className="mt-1.5 whitespace-pre-wrap text-sm text-emerald-950">
               {detail.resolutionSummary}
             </p>
+            {isStudent && detail.status === "Resolved" && disputeWindowState ? (
+              <div
+                className={`mt-3 rounded-lg border px-3 py-2 text-xs font-medium ${
+                  disputeWindowState.expired
+                    ? "border-slate-300 bg-white text-slate-700"
+                    : "border-emerald-300 bg-white text-emerald-950"
+                }`}
+              >
+                {disputeWindowState.label}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </section>
 
-      {/* Attachments */}
-      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-        <h2 className="text-base font-semibold text-slate-900">
-          Verified Evidence &amp; Attachments
-        </h2>
+      <div
+        className={
+          hasWorkflowActions
+            ? "grid gap-6 lg:grid-cols-12 lg:items-start"
+            : "space-y-6"
+        }
+      >
+        <div
+          className={
+            hasWorkflowActions ? "min-w-0 space-y-6 lg:col-span-7" : "space-y-6"
+          }
+        >
+          {/* Attachments */}
+          <section className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+            <h2 className="text-base font-semibold text-slate-900">
+              Verified Evidence &amp; Attachments
+            </h2>
 
-        {!detail.attachments || detail.attachments.length === 0 ? (
-          <p className="text-sm text-slate-600">
-            No verified attachments on this complaint.
-          </p>
-        ) : (
-          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-            {detail.attachments.map((att) => (
-              <li
-                key={att.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
-              >
-                <div>
-                  <p className="font-medium text-slate-900">
-                    {att.originalFilename}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {att.mimeType} &middot; {formatBytes(att.byteSize)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleDownloadAttachment(att.id)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Download
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+            {!detail.attachments || detail.attachments.length === 0 ? (
+              <p className="text-sm text-slate-600">
+                No verified attachments on this complaint.
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                {detail.attachments.map((att) => {
+                  const canPreview = previewableMimeTypes.has(att.mimeType);
+                  return (
+                    <li
+                      key={att.id}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium text-slate-900">
+                          {att.originalFilename}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {att.mimeType} &middot; {formatBytes(att.byteSize)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {canPreview ? (
+                          <button
+                            type="button"
+                            disabled={previewLoadingId === att.id}
+                            onClick={() => void handlePreviewAttachment(att)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-1.5 text-xs font-semibold text-indigo-900 transition-colors hover:bg-indigo-100/70 disabled:opacity-50"
+                          >
+                            <EyeIcon className="h-3.5 w-3.5" />
+                            <span>
+                              {previewLoadingId === att.id
+                                ? "Loading..."
+                                : "Preview"}
+                            </span>
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => void handleDownloadAttachment(att.id)}
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                        >
+                          Download
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
 
-        {!isClosed ? (
-          <AttachmentUploader
-            complaintId={detail.id}
-            existingCount={detail.attachments?.length ?? 0}
-            onUploaded={() => void refreshDetail()}
-          />
-        ) : null}
-      </section>
+            {!isClosed ? (
+              <AttachmentUploader
+                complaintId={detail.id}
+                existingCount={detail.attachments?.length ?? 0}
+                onUploaded={() => void refreshDetail()}
+              />
+            ) : null}
+          </section>
 
-      {/* Role Workflow Controls (strictly disabled/hidden on Closed) */}
-      {!isClosed && (directTransitions.length > 0 || isSupervisor || canAssign || canForward || canEscalate) ? (
-        <section className="space-y-6 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+          {/* Clarifications & Handler Notes */}
+      <section
+        id="clarifications-section"
+        className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-slate-900">
-            Workflow Actions
+            {isStudent ? "Clarifications & Communication" : "Clarifications & Internal Notes"}
           </h2>
-
-          {standardTransitions.length > 0 ? (
-            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4 transition-colors hover:border-indigo-200">
-              <h3 className="text-sm font-semibold text-slate-900">
-                {isStudent ? "Pre-Closure Dispute" : "Status Transitions"}
-              </h3>
-              <div>
-                <label
-                  htmlFor="transition-reason-input"
-                  className="block text-xs font-medium text-slate-700"
-                >
-                  Reason / Context
-                </label>
-                <textarea
-                  id="transition-reason-input"
-                  rows={2}
-                  value={transitionReason}
-                  onChange={(e) => setTransitionReason(e.target.value)}
-                  disabled={busy}
-                  placeholder="Provide a reason if required for auditability..."
-                  className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm transition-colors focus:border-indigo-700 focus:outline-none"
-                />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {standardTransitions.map((policy) => (
-                  <button
-                    key={`${policy.fromStatus}-${policy.toStatus}`}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleDirectTransition(policy)}
-                    className="rounded-xl bg-indigo-800 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-900 disabled:opacity-50"
-                  >
-                    {isStudent && detail.status === "Resolved"
-                      ? `Dispute Resolution (${policy.toStatus})`
-                      : `Move to ${policy.toStatus}`}
-                  </button>
-                ))}
-              </div>
-            </div>
+          {isStudent && detail.status === "Awaiting information" ? (
+            <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-950">
+              Reply Requested
+            </span>
           ) : null}
-
-          {isHandler && resolvePolicy ? (
-            <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 transition-colors hover:border-emerald-300">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Resolve Complaint
-              </h3>
-              <div>
-                <label
-                  htmlFor="resolution-summary-input"
-                  className="block text-xs font-medium text-slate-700"
-                >
-                  Public Resolution Summary (visible to complainant)
-                </label>
-                <textarea
-                  id="resolution-summary-input"
-                  rows={3}
-                  value={resolutionSummary}
-                  onChange={(e) => setResolutionSummary(e.target.value)}
-                  disabled={busy}
-                  placeholder="Summarize findings and actions taken..."
-                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="resolution-internal-note"
-                  className="block text-xs font-medium text-slate-700"
-                >
-                  Optional Internal Handler Note (never visible to student)
-                </label>
-                <input
-                  id="resolution-internal-note"
-                  type="text"
-                  value={internalNote}
-                  onChange={(e) => setInternalNote(e.target.value)}
-                  disabled={busy}
-                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                />
-              </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleDirectTransition(resolvePolicy)}
-                className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-              >
-                Mark as Resolved
-              </button>
-            </div>
-          ) : null}
-
-          {isHandler && closePolicy ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50/40 p-4">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Close Complaint Permanently
-                </h3>
-                <p className="text-xs text-slate-600">
-                  Closing locks all edits permanently (BR-018).
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleDirectTransition(closePolicy)}
-                className="rounded-lg bg-rose-700 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
-              >
-                Close Complaint
-              </button>
-            </div>
-          ) : null}
-
-          {isSupervisor ? (
-            <div className="grid gap-4 lg:grid-cols-2">
-              {/* Triage Priority / Category Override */}
-              <div className="space-y-3 rounded-lg border border-slate-200 p-4">
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Update Priority &amp; Category
-                </h3>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="override-priority"
-                      className="block text-xs font-medium text-slate-700"
-                    >
-                      Priority
-                    </label>
-                    <select
-                      id="override-priority"
-                      value={overridePriority}
-                      onChange={(e) => setOverridePriority(e.target.value)}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
-                    >
-                      {taxonomy.priorities.map((p) => (
-                        <option key={p.priorityCode} value={p.priorityCode}>
-                          {p.displayLabel}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="override-category"
-                      className="block text-xs font-medium text-slate-700"
-                    >
-                      Category
-                    </label>
-                    <select
-                      id="override-category"
-                      value={overrideCategoryId}
-                      onChange={(e) => setOverrideCategoryId(e.target.value)}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
-                    >
-                      {taxonomy.categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    void runMutation(
-                      `/api/complaints/${detail.id}`,
-                      "PATCH",
-                      {
-                        expectedVersion: detail.version,
-                        priority: overridePriority,
-                        categoryId: overrideCategoryId,
-                      },
-                      "Complaint priority/category updated."
-                    )
-                  }
-                  className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  Save Attributes
-                </button>
-              </div>
-
-              {/* Assign Handler */}
-              {canAssign ? (
-                <div className="space-y-3 rounded-lg border border-slate-200 p-4">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Assign Handler
-                  </h3>
-                  {assignableHandlers.length === 0 ? (
-                    <p className="text-xs text-slate-600">
-                      No active handlers found in scope.
-                    </p>
-                  ) : (
-                    <>
-                      <div>
-                        <label
-                          htmlFor="assign-handler-select"
-                          className="block text-xs font-medium text-slate-700"
-                        >
-                          Target Handler
-                        </label>
-                        <select
-                          id="assign-handler-select"
-                          value={assigneeId}
-                          onChange={(e) => setAssigneeId(e.target.value)}
-                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
-                        >
-                          {assignableHandlers.map((h) => (
-                            <option key={h.userId} value={h.userId}>
-                              {h.fullName} ({h.role})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="assign-reason-input"
-                          className="block text-xs font-medium text-slate-700"
-                        >
-                          Assignment Reason
-                        </label>
-                        <input
-                          id="assign-reason-input"
-                          type="text"
-                          value={assignReason}
-                          onChange={(e) => setAssignReason(e.target.value)}
-                          placeholder="Why is this handler being assigned?"
-                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busy || !assigneeId || assignReason.trim().length < 3}
-                        onClick={() =>
-                          void runMutation(
-                            `/api/complaints/${detail.id}/assignments`,
-                            "POST",
-                            {
-                              targetAssigneeId: assigneeId,
-                              reason: assignReason.trim(),
-                              expectedVersion: detail.version,
-                            },
-                            "Handler assigned."
-                          ).then((ok) => {
-                            if (ok) setAssignReason("");
-                          })
-                        }
-                        className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-                      >
-                        Assign Handler
-                      </button>
-                    </>
-                  )}
-                </div>
-              ) : null}
-
-              {/* Forward to Department */}
-              {canForward ? (
-                <div className="space-y-3 rounded-lg border border-slate-200 p-4">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    Forward to Department
-                  </h3>
-                  <div>
-                    <label
-                      htmlFor="forward-dept-select"
-                      className="block text-xs font-medium text-slate-700"
-                    >
-                      Target Department
-                    </label>
-                    <select
-                      id="forward-dept-select"
-                      value={forwardDeptId}
-                      onChange={(e) => setForwardDeptId(e.target.value)}
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
-                    >
-                      {forwardableDepartments.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name} ({d.code})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="forward-reason-input"
-                      className="block text-xs font-medium text-slate-700"
-                    >
-                      Forwarding Justification
-                    </label>
-                    <input
-                      id="forward-reason-input"
-                      type="text"
-                      value={forwardReason}
-                      onChange={(e) => setForwardReason(e.target.value)}
-                      placeholder="Explain why another department owns this case..."
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    disabled={
-                      busy || !forwardDeptId || forwardReason.trim().length < 3
-                    }
-                    onClick={() => setShowForwardConfirm(true)}
-                    className="rounded-lg border border-violet-300 bg-violet-50 px-3.5 py-1.5 text-xs font-semibold text-violet-900 hover:bg-violet-100 disabled:opacity-50"
-                  >
-                    Forward Complaint
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* Manual Escalation */}
-          {canEscalate ? (
-            <div className="space-y-3 rounded-lg border border-rose-200 bg-rose-50/40 p-4">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Manual Escalation
-              </h3>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="escalate-target-role"
-                    className="block text-xs font-medium text-slate-700"
-                  >
-                    Target Authority
-                  </label>
-                  <select
-                    id="escalate-target-role"
-                    value={escalateTargetRole}
-                    onChange={(e) =>
-                      setEscalateTargetRole(e.target.value as "HOD" | "Director")
-                    }
-                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
-                  >
-                    {role === "Faculty" ? (
-                      <option value="HOD">HOD</option>
-                    ) : null}
-                    <option value="Director">Director</option>
-                  </select>
-                </div>
-                <div>
-                  <label
-                    htmlFor="escalate-reason-input"
-                    className="block text-xs font-medium text-slate-700"
-                  >
-                    Escalation Reason
-                  </label>
-                  <input
-                    id="escalate-reason-input"
-                    type="text"
-                    value={escalateReason}
-                    onChange={(e) => setEscalateReason(e.target.value)}
-                    placeholder="Reason for manual escalation..."
-                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-                  />
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={busy || escalateReason.trim().length < 3}
-                onClick={() => setShowEscalateConfirm(true)}
-                className="rounded-lg bg-rose-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
-              >
-                Escalate Complaint
-              </button>
-            </div>
-          ) : null}
-        </section>
-      ) : null}
-
-      {/* Clarifications & Handler Notes */}
-      <section className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
-        <h2 className="text-base font-semibold text-slate-900">
-          {isStudent ? "Clarifications" : "Clarifications & Internal Notes"}
-        </h2>
+        </div>
 
         {detail.clarifications.length === 0 ? (
           <p className="text-sm text-slate-600">
@@ -986,14 +883,24 @@ export function ComplaintDetailWorkspace({
           </ul>
         )}
 
-        {!isClosed && (isStudent || isHandler) ? (
+        {!isClosed && ((isStudent && detail.status === "Awaiting information") || isHandler) ? (
           <form
             onSubmit={(e) => void handleClarificationSubmit(e)}
-            className="space-y-3 border-t border-slate-100 pt-4"
+            className={`space-y-3 border-t border-slate-100 pt-4 ${
+              isStudent && detail.status === "Awaiting information"
+                ? "rounded-xl border border-amber-200 bg-amber-50/40 p-4"
+                : ""
+            }`}
           >
+            {isStudent && detail.status === "Awaiting information" ? (
+              <p className="text-xs font-medium text-amber-950">
+                Submitting your clarification reply automatically returns this
+                complaint to active investigation.
+              </p>
+            ) : null}
             {isHandler ? (
-              <div className="flex flex-wrap items-center gap-4 text-xs">
-                <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+              <div className="grid gap-2.5 text-xs sm:grid-cols-2">
+                <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 font-medium text-slate-800 hover:border-indigo-300">
                   <input
                     type="radio"
                     name="visibility"
@@ -1002,18 +909,30 @@ export function ComplaintDetailWorkspace({
                     onChange={() =>
                       setNoteVisibility("complainant_and_handlers")
                     }
+                    className="mt-0.5"
                   />
-                  Request clarification from Student
+                  <span>
+                    Request clarification from Student
+                    <span className="mt-0.5 block font-normal text-slate-500">
+                      Visible to student &middot; moves status to Awaiting information
+                    </span>
+                  </span>
                 </label>
-                <label className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+                <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3 font-medium text-amber-950 hover:border-amber-300">
                   <input
                     type="radio"
                     name="visibility"
                     value="handlers_only"
                     checked={noteVisibility === "handlers_only"}
                     onChange={() => setNoteVisibility("handlers_only")}
+                    className="mt-0.5"
                   />
-                  Internal handler note (hidden from Student)
+                  <span>
+                    Internal handler note (hidden from Student)
+                    <span className="mt-0.5 block font-normal text-amber-900">
+                      Confidential staff remark &middot; excluded from Student views
+                    </span>
+                  </span>
                 </label>
               </div>
             ) : null}
@@ -1047,91 +966,542 @@ export function ComplaintDetailWorkspace({
               {busy ? "Posting..." : isStudent ? "Send Response" : "Post Entry"}
             </button>
           </form>
+        ) : !isClosed && isStudent ? (
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-xs text-slate-600">
+            Clarification replies open automatically whenever an assigned reviewer
+            requests additional information (status: <strong>Awaiting information</strong>).
+          </div>
         ) : null}
       </section>
 
-      {/* Audit / Activity Timeline */}
-      <section className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
-        <h2 className="text-base font-semibold text-slate-900">
-          Status &amp; Activity Timeline
-        </h2>
+          <ComplaintTimeline
+            events={detail.timeline}
+            isStudent={isStudent}
+            attachmentCount={detail.attachments?.length ?? 0}
+          />
+        </div>
 
-        {detail.timeline.length === 0 ? (
-          <p className="text-sm text-slate-600">No timeline events yet.</p>
-        ) : (
-          <ol className="relative space-y-4 border-l-2 border-indigo-200/80 pl-6">
-            {detail.timeline.map((event, idx) => {
-              const showInternalStyle = !isStudent && event.isInternal;
-              return (
-                <motion.li
-                  key={event.id}
-                  initial={prefersReducedMotion ? false : { opacity: 0, x: -6 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{
-                    type: "spring",
-                    stiffness: 340,
-                    damping: 30,
-                    delay: Math.min(idx, 8) * 0.035,
-                  }}
-                  className={`relative rounded-xl border px-4 py-3 text-sm transition-colors ${
-                    showInternalStyle
-                      ? "border-amber-300 border-l-4 border-l-amber-600 bg-amber-50/75"
-                      : "border-slate-200 bg-white hover:border-indigo-200"
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`absolute -left-[31px] top-4 h-3 w-3 rounded-full border-2 border-white ring-2 ${
-                      showInternalStyle
-                        ? "bg-amber-600 ring-amber-200"
-                        : "bg-indigo-700 ring-indigo-100"
-                    }`}
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
-                          showInternalStyle
-                            ? "bg-amber-200 text-amber-950"
-                            : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {event.actorRole.slice(0, 1).toUpperCase()}
-                      </span>
-                      <span className="font-semibold text-slate-900">
-                        {event.actionType}
-                      </span>
-                      <span className="text-slate-600">by {event.actorRole}</span>
-                      {showInternalStyle ? (
-                        <span className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-950">
-                          <LockIcon className="h-3 w-3" />
-                          Confidential Internal Note
-                        </span>
-                      ) : null}
-                    </div>
-                    <span className="text-slate-500">
-                      {formatUtcToLocal(event.createdAt)}
-                    </span>
-                  </div>
+        {/* Sticky Desktop Workflow Actions Column */}
+        {hasWorkflowActions ? (
+          <aside
+            id="workflow-actions-panel"
+            className="min-w-0 lg:sticky lg:top-20 lg:col-span-5"
+          >
+            <section className="space-y-5 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+              <div className="border-b border-slate-100 pb-3">
+                <h2 className="text-base font-semibold text-slate-900">
+                  Workflow Actions
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {role === "Director"
+                    ? "Executive oversight & authorized institutional resolution controls."
+                    : role === "HOD"
+                      ? "Department triage, handler assignment, forwarding & supervisory actions."
+                      : role === "Faculty"
+                        ? "Assigned handler investigation, resolution & escalation actions."
+                        : "Authorized complainant resolution verification & dispute controls."}
+                </p>
+              </div>
 
-                  {event.fromStatus || event.toStatus ? (
-                    <p className="mt-1.5 text-xs text-slate-600">
-                      Transition:{" "}
-                      <strong>{event.fromStatus ?? "New"}</strong> &rarr;{" "}
-                      <strong>{event.toStatus ?? "Same"}</strong>
+              {standardTransitions.length > 0 ? (
+                <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4 transition-colors hover:border-indigo-200">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    {isStudent ? "Verification & Pre-Closure Dispute" : "Status Transitions"}
+                  </h3>
+                  {isStudent && detail.status === "Resolved" ? (
+                    <p className="text-xs leading-relaxed text-slate-600">
+                      Satisfied with this resolution? No further action is required before
+                      permanent closure. If the issue persists, provide a dispute reason
+                      below to reopen review before closure.
                     </p>
                   ) : null}
+                  <div>
+                    <label
+                      htmlFor="transition-reason-input"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Reason / Context
+                    </label>
+                    <textarea
+                      id="transition-reason-input"
+                      rows={2}
+                      value={transitionReason}
+                      onChange={(e) => setTransitionReason(e.target.value)}
+                      disabled={busy}
+                      placeholder="Provide a reason if required for auditability..."
+                      className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm transition-colors focus:border-indigo-700 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {standardTransitions.map((policy) => (
+                      <button
+                        key={`${policy.fromStatus}-${policy.toStatus}`}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDirectTransition(policy)}
+                        className="rounded-xl bg-indigo-800 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-900 disabled:opacity-50"
+                      >
+                        {isStudent && detail.status === "Resolved"
+                          ? `Dispute Resolution (${policy.toStatus})`
+                          : `Move to ${policy.toStatus}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
 
-                  {event.summary ? (
-                    <p className="mt-1.5 text-slate-700">{event.summary}</p>
+              {isHandler && resolvePolicy ? (
+                <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 transition-colors hover:border-emerald-300">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Resolve Complaint
+                  </h3>
+                  <div>
+                    <label
+                      htmlFor="resolution-summary-input"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Public Resolution Summary (visible to complainant)
+                    </label>
+                    <textarea
+                      id="resolution-summary-input"
+                      rows={3}
+                      value={resolutionSummary}
+                      onChange={(e) => setResolutionSummary(e.target.value)}
+                      disabled={busy}
+                      placeholder="Summarize findings and actions taken..."
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="resolution-internal-note"
+                      className="block text-xs font-medium text-slate-700"
+                    >
+                      Optional Internal Handler Note (never visible to student)
+                    </label>
+                    <input
+                      id="resolution-internal-note"
+                      type="text"
+                      value={internalNote}
+                      onChange={(e) => setInternalNote(e.target.value)}
+                      disabled={busy}
+                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleDirectTransition(resolvePolicy)}
+                    className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    Mark as Resolved
+                  </button>
+                </div>
+              ) : null}
+
+              {isHandler && closePolicy ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50/40 p-4">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Close Complaint Permanently
+                    </h3>
+                    <p className="text-xs text-slate-600">
+                      Closing locks all edits permanently (BR-018).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleDirectTransition(closePolicy)}
+                    className="rounded-lg bg-rose-700 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+                  >
+                    Close Complaint
+                  </button>
+                </div>
+              ) : null}
+
+              {isSupervisor ? (
+                <div className="space-y-4">
+                  {/* Triage Priority / Category Override */}
+                  <div className="space-y-3 rounded-lg border border-slate-200 p-4">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      Update Priority &amp; Category
+                    </h3>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor="override-priority"
+                          className="block text-xs font-medium text-slate-700"
+                        >
+                          Priority
+                        </label>
+                        <select
+                          id="override-priority"
+                          value={overridePriority}
+                          onChange={(e) => setOverridePriority(e.target.value)}
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                        >
+                          {taxonomy.priorities.map((p) => (
+                            <option key={p.priorityCode} value={p.priorityCode}>
+                              {p.displayLabel}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="override-category"
+                          className="block text-xs font-medium text-slate-700"
+                        >
+                          Category
+                        </label>
+                        <select
+                          id="override-category"
+                          value={overrideCategoryId}
+                          onChange={(e) => setOverrideCategoryId(e.target.value)}
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                        >
+                          {taxonomy.categories.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void runMutation(
+                          `/api/complaints/${detail.id}`,
+                          "PATCH",
+                          {
+                            expectedVersion: detail.version,
+                            priority: overridePriority,
+                            categoryId: overrideCategoryId,
+                          },
+                          "Complaint priority/category updated."
+                        )
+                      }
+                      className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      Save Attributes
+                    </button>
+                  </div>
+
+                  {/* Assign / Reassign Handler */}
+                  {canAssign ? (
+                    <div className="space-y-3 rounded-lg border border-slate-200 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-slate-900">
+                          {detail.currentAssigneeId ? "Reassign Handler" : "Assign Handler"}
+                        </h3>
+                        {currentAssigneeLabel ? (
+                          <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-900">
+                            Current: {currentAssigneeLabel}
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                            Unassigned
+                          </span>
+                        )}
+                      </div>
+                      {assignableHandlers.length === 0 ? (
+                        <p className="text-xs text-slate-600">
+                          No active handlers found in scope.
+                        </p>
+                      ) : (
+                        <>
+                          <div>
+                            <label
+                              htmlFor="assign-handler-select"
+                              className="block text-xs font-medium text-slate-700"
+                            >
+                              Target Handler
+                            </label>
+                            <select
+                              id="assign-handler-select"
+                              value={assigneeId}
+                              onChange={(e) => setAssigneeId(e.target.value)}
+                              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                            >
+                              {assignableHandlers.map((h) => (
+                                <option key={h.userId} value={h.userId}>
+                                  {h.fullName} ({h.role})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="assign-reason-input"
+                              className="block text-xs font-medium text-slate-700"
+                            >
+                              {detail.currentAssigneeId ? "Reassignment Reason" : "Assignment Reason"}
+                            </label>
+                            <input
+                              id="assign-reason-input"
+                              type="text"
+                              value={assignReason}
+                              onChange={(e) => setAssignReason(e.target.value)}
+                              placeholder={
+                                detail.currentAssigneeId
+                                  ? "Why is ownership being reassigned?"
+                                  : "Why is this handler being assigned?"
+                              }
+                              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            disabled={
+                              busy || !assigneeId || assignReason.trim().length < 3
+                            }
+                            onClick={() =>
+                              void runMutation(
+                                `/api/complaints/${detail.id}/assignments`,
+                                "POST",
+                                {
+                                  targetAssigneeId: assigneeId,
+                                  reason: assignReason.trim(),
+                                  expectedVersion: detail.version,
+                                },
+                                detail.currentAssigneeId
+                                  ? "Handler reassigned."
+                                  : "Handler assigned.",
+                                () => setAssignReason("")
+                              )
+                            }
+                            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                          >
+                            {detail.currentAssigneeId ? "Reassign Handler" : "Assign Handler"}
+                          </button>
+                        </>
+                      )}
+                    </div>
                   ) : null}
-                </motion.li>
-              );
-            })}
-          </ol>
-        )}
-      </section>
+
+                  {/* Forward to Department */}
+                  {canForward ? (
+                    <div className="space-y-3 rounded-lg border border-slate-200 p-4">
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        Forward to Department
+                      </h3>
+                      <div>
+                        <label
+                          htmlFor="forward-dept-select"
+                          className="block text-xs font-medium text-slate-700"
+                        >
+                          Target Department
+                        </label>
+                        <select
+                          id="forward-dept-select"
+                          value={forwardDeptId}
+                          onChange={(e) => setForwardDeptId(e.target.value)}
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                        >
+                          {forwardableDepartments.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.name} ({d.code})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="forward-reason-input"
+                          className="block text-xs font-medium text-slate-700"
+                        >
+                          Forwarding Justification
+                        </label>
+                        <input
+                          id="forward-reason-input"
+                          type="text"
+                          value={forwardReason}
+                          onChange={(e) => setForwardReason(e.target.value)}
+                          placeholder="Explain why another department owns this case..."
+                          className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={
+                          busy || !forwardDeptId || forwardReason.trim().length < 3
+                        }
+                        onClick={() => setShowForwardConfirm(true)}
+                        className="rounded-lg border border-violet-300 bg-violet-50 px-3.5 py-1.5 text-xs font-semibold text-violet-900 hover:bg-violet-100 disabled:opacity-50"
+                      >
+                        Forward Complaint
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {/* Manual Escalation */}
+              {canEscalate ? (
+                <div className="space-y-3 rounded-lg border border-rose-200 bg-rose-50/40 p-4">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Manual Escalation
+                  </h3>
+                  <div className="space-y-3">
+                    <div>
+                      <label
+                        htmlFor="escalate-target-role"
+                        className="block text-xs font-medium text-slate-700"
+                      >
+                        Target Authority
+                      </label>
+                      <select
+                        id="escalate-target-role"
+                        value={escalateTargetRole}
+                        onChange={(e) =>
+                          setEscalateTargetRole(
+                            e.target.value as "HOD" | "Director"
+                          )
+                        }
+                        className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                      >
+                        {role === "Faculty" ? (
+                          <option value="HOD">HOD</option>
+                        ) : null}
+                        <option value="Director">Director</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="escalate-reason-input"
+                        className="block text-xs font-medium text-slate-700"
+                      >
+                        Escalation Reason
+                      </label>
+                      <input
+                        id="escalate-reason-input"
+                        type="text"
+                        value={escalateReason}
+                        onChange={(e) => setEscalateReason(e.target.value)}
+                        placeholder="Reason for manual escalation..."
+                        className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || escalateReason.trim().length < 3}
+                    onClick={() => setShowEscalateConfirm(true)}
+                    className="rounded-lg bg-rose-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+                  >
+                    Escalate Complaint
+                  </button>
+                </div>
+              ) : null}
+            </section>
+          </aside>
+        ) : null}
+      </div>
+
+      {/* Inline Evidence Preview Modal */}
+      <AnimatePresence>
+        {previewAttachment ? (
+          <motion.div
+            key="attachment-preview-backdrop"
+            initial={prefersReducedMotion ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            role="presentation"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-[2px]"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setPreviewAttachment(null);
+              }
+            }}
+          >
+            <motion.div
+              key="attachment-preview-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Preview ${previewAttachment.filename}`}
+              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.96 }}
+              transition={{ type: "spring", stiffness: 380, damping: 30 }}
+              className="w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div className="min-w-0">
+                  <p className="truncate font-display text-sm font-bold text-slate-900">
+                    {previewAttachment.filename}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {previewAttachment.mimeType} &middot; 60s signed private URL
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <a
+                    href={previewAttachment.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <span>Open in tab</span>
+                    <ExternalLinkIcon className="h-3.5 w-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    aria-label="Close preview"
+                    onClick={() => setPreviewAttachment(null)}
+                    className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    <XIcon className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {previewAttachment.mimeType === "application/pdf" ? (
+                <iframe
+                  title={previewAttachment.filename}
+                  src={previewAttachment.url}
+                  className="h-[68vh] w-full rounded-xl border border-slate-200 bg-slate-50"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={previewAttachment.url}
+                  alt={previewAttachment.filename}
+                  className="mx-auto max-h-[70vh] w-auto max-w-full rounded-xl border border-slate-200 object-contain"
+                />
+              )}
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      <ConflictModal
+        open={conflictOpen}
+        expectedVersion={detail.version}
+        busy={reloadingConflict}
+        errorDetail={conflictDetail}
+        onCancel={() => setConflictOpen(false)}
+        onReload={() => {
+          void (async () => {
+            setReloadingConflict(true);
+            try {
+              await refreshDetail();
+              setConflictOpen(false);
+              setErrorMessage(null);
+              pushToast({
+                variant: "info",
+                title: "Complaint snapshot reloaded",
+                description: `Refreshed ${detail.trackingRef}`,
+              });
+            } finally {
+              setReloadingConflict(false);
+            }
+          })();
+        }}
+      />
 
       <ConfirmDialog
         open={showCloseConfirm}
@@ -1172,10 +1542,9 @@ export function ComplaintDetailWorkspace({
               reason: forwardReason.trim(),
               expectedVersion: detail.version,
             },
-            "Complaint forwarded to target department."
-          ).then((ok) => {
-            if (ok) setForwardReason("");
-          });
+            "Complaint forwarded to target department.",
+            () => setForwardReason("")
+          );
         }}
       />
 
@@ -1199,10 +1568,9 @@ export function ComplaintDetailWorkspace({
               reason: escalateReason.trim(),
               expectedVersion: detail.version,
             },
-            `Complaint escalated to ${escalateTargetRole}.`
-          ).then((ok) => {
-            if (ok) setEscalateReason("");
-          });
+            `Complaint escalated to ${escalateTargetRole}.`,
+            () => setEscalateReason("")
+          );
         }}
       />
     </div>

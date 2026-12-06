@@ -157,6 +157,101 @@ export default async function ManagementDashboardPage() {
           </p>
         </Link>
       </section>
+
+      {/* Institutional SLA, Escalation & Aggregate Overview (Governance Only) */}
+      <section className="grid gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <h2 className="font-display text-base font-semibold text-slate-900">
+              Active SLA &amp; Escalation Policy Targets
+            </h2>
+            <Link
+              href="/management/reference-data"
+              className="text-xs font-semibold text-indigo-800 hover:underline"
+            >
+              Configure &rarr;
+            </Link>
+          </div>
+          <ul className="divide-y divide-slate-100 pt-2 text-xs">
+            {snapshot.slaPolicies.slice(0, 6).map((pol, idx) => (
+              <li
+                key={`sla-${String(pol.id ?? idx)}`}
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+              >
+                <span className="font-semibold text-slate-900">
+                  Priority: {String(pol.priority_code ?? "Default")}
+                </span>
+                <span className="text-slate-600">
+                  Response: <strong>{String(pol.first_response_minutes ?? "—")}m</strong>{" "}
+                  &middot; Resolution:{" "}
+                  <strong>{String(pol.resolution_target_minutes ?? "—")}m</strong>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {snapshot.escalationPolicies.length > 0 ? (
+            <div className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-600">
+              <p className="font-semibold text-slate-800">Escalation Tiers</p>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {snapshot.escalationPolicies.slice(0, 4).map((esc, idx) => (
+                  <span
+                    key={`esc-${String(esc.id ?? idx)}`}
+                    className="rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1 text-[11px] font-semibold text-rose-900"
+                  >
+                    Level {String(esc.escalation_level ?? idx + 1)} &middot;{" "}
+                    {String(esc.trigger_after_minutes ?? "—")}m
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <h2 className="font-display text-base font-semibold text-slate-900">
+              Institutional Case Cohort Snapshot
+            </h2>
+            <Link
+              href="/management/reports"
+              className="text-xs font-semibold text-indigo-800 hover:underline"
+            >
+              Full Reports &rarr;
+            </Link>
+          </div>
+          <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+              <dt className="font-semibold text-slate-500">Active / Open</dt>
+              <dd className="mt-1 font-display text-lg font-bold text-slate-900">
+                {analytics.openCount ?? supLabel}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3">
+              <dt className="font-semibold text-rose-800">Escalated</dt>
+              <dd className="mt-1 font-display text-lg font-bold text-rose-950">
+                {analytics.escalatedCount ?? supLabel}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+              <dt className="font-semibold text-emerald-800">Resolved</dt>
+              <dd className="mt-1 font-display text-lg font-bold text-emerald-950">
+                {analytics.resolvedCount ?? supLabel}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3">
+              <dt className="font-semibold text-zinc-700">Closed</dt>
+              <dd className="mt-1 font-display text-lg font-bold text-zinc-900">
+                {analytics.closedCount ?? supLabel}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+            Per institutional separation-of-duties policy, Management views
+            anonymized cohort statistics and governs policies/roles without direct
+            complaint case mutation.
+          </p>
+        </div>
+      </section>
     </div>
   );
 }
