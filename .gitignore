@@ -41,3 +41,8 @@ ehthumbs.db
 # TypeScript declaration cache
 *.tsbuildinfo
 next-env.d.ts
+
+# Playwright E2E evidence & reports
+e2e-screenshots/
+playwright-report/
+test-results/

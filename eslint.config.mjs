@@ -471,6 +471,9 @@ const eslintConfig = [
       "dist/**",
       "node_modules/**",
       "next-env.d.ts",
+      "e2e-screenshots/**",
+      "playwright-report/**",
+      "test-results/**",
     ],
   },
 ];
