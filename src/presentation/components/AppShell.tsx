@@ -251,15 +251,15 @@ export function AppShell({
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center gap-3">
+          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
               <button
                 type="button"
                 aria-label="Toggle navigation menu"
                 aria-expanded={mobileNavOpen}
                 aria-controls="mobile-role-drawer"
                 onClick={() => setMobileNavOpen((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 lg:hidden"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 lg:hidden"
               >
                 {mobileNavOpen ? (
                   <XIcon className="h-4 w-4" />
@@ -268,29 +268,29 @@ export function AppShell({
                 )}
                 <span>{mobileNavOpen ? "Close" : "Menu"}</span>
               </button>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-900">
+              <span className="inline-flex min-w-0 max-w-[145px] items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-900 sm:max-w-none">
                 <span
                   aria-hidden="true"
-                  className="h-1.5 w-1.5 rounded-full bg-indigo-700"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-700"
                 />
-                {role}
+                <span className="truncate">{role}</span>
               </span>
               <span className="hidden truncate text-sm font-medium text-slate-700 sm:inline">
                 {userFullName}
               </span>
             </div>
 
-            <div className="relative flex items-center gap-2">
+            <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
               {notificationsHref ? (
                 <Link
                   href={notificationsHref}
                   onClick={() => {
                     if (pathname !== notificationsHref) setPendingFromPath(pathname);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:px-3"
                 >
-                  <BellIcon className="h-3.5 w-3.5 text-slate-600" />
-                  <span>Notifications</span>
+                  <BellIcon className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+                  <span className="sr-only sm:not-sr-only">Notifications</span>
                   {unreadCount > 0 ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
                       <span
@@ -307,10 +307,10 @@ export function AppShell({
                   aria-expanded={bellOpen}
                   aria-controls="header-notification-popover"
                   onClick={() => setBellOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 sm:px-3"
                 >
-                  <BellIcon className="h-3.5 w-3.5 text-slate-600" />
-                  <span>Notifications</span>
+                  <BellIcon className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+                  <span className="sr-only sm:not-sr-only">Notifications</span>
                   {unreadCount > 0 ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
                       <span
@@ -327,10 +327,12 @@ export function AppShell({
                 type="button"
                 disabled={signingOut}
                 onClick={() => void handleSignOut()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-slate-400 hover:bg-slate-100 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-slate-400 hover:bg-slate-100 disabled:opacity-50 sm:px-3"
               >
-                <LogOutIcon className="h-3.5 w-3.5 text-slate-600" />
-                <span>{signingOut ? "Signing out..." : "Sign out"}</span>
+                <LogOutIcon className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+                <span className="sr-only sm:not-sr-only">
+                  {signingOut ? "Signing out..." : "Sign out"}
+                </span>
               </button>
 
               {bellOpen && !notificationsHref ? (

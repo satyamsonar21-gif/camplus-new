@@ -5,6 +5,7 @@ import type { VerifiedIdentityContext } from "@/modules/identity";
 import {
   assertComplaintMutable,
   assertFacultyAssignedHandler,
+  assertHodDepartmentWriteOwnership,
   type ComplaintReadScopePort,
 } from "@/modules/complaints";
 import type { ReferencePolicyLookupPort } from "@/modules/administration";
@@ -66,12 +67,17 @@ export class ManualEscalateComplaintUseCase {
       throw new ApplicationError("NOT_FOUND", "Complaint not found.", 404);
     }
 
-    assertComplaintMutable(complaint.status);
+    assertHodDepartmentWriteOwnership(
+      actor.role,
+      actor.departmentId,
+      complaint.departmentId
+    );
     assertFacultyAssignedHandler(
       actor.role,
       actor.userId,
       complaint.currentAssigneeId
     );
+    assertComplaintMutable(complaint.status);
 
     const allowFacultyEscalation =
       actor.role === "Faculty" &&

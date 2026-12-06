@@ -125,6 +125,19 @@ export function assertFacultyAssignedHandler(
   }
 }
 
+export function assertHodDepartmentWriteOwnership(
+  actorRole: CampusRole,
+  actorDepartmentId: string | null | undefined,
+  complaintDepartmentId: string
+): void {
+  if (actorRole === "HOD" && actorDepartmentId !== complaintDepartmentId) {
+    throw new DomainError(
+      "FORBIDDEN",
+      "HOD may only modify complaints currently belonging to their department."
+    );
+  }
+}
+
 export function validateComplaintTransition(
   input: TransitionValidationInput
 ): TransitionDecision {

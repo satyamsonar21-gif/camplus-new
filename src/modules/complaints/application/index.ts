@@ -17,6 +17,7 @@ import type { ReferencePolicyLookupPort } from "@/modules/administration";
 import {
   assertComplaintMutable,
   assertFacultyAssignedHandler,
+  assertHodDepartmentWriteOwnership,
   assertValidRecurrenceLink,
   redactComplaintDetailForRole,
   validateComplaintTransition,
@@ -359,6 +360,17 @@ export class TransitionComplaintStatusUseCase {
       );
     }
 
+    assertHodDepartmentWriteOwnership(
+      actor.role,
+      actor.departmentId,
+      loaded.raw.departmentId
+    );
+    assertFacultyAssignedHandler(
+      actor.role,
+      actor.userId,
+      loaded.raw.currentAssigneeId
+    );
+
     const policies = await this.policyLookup.getAllowedWorkflowTransitions(
       actor.role
     );
@@ -427,12 +439,17 @@ export class SubmitClarificationUseCase {
       );
     }
 
-    assertComplaintMutable(complaint.status);
+    assertHodDepartmentWriteOwnership(
+      actor.role,
+      actor.departmentId,
+      complaint.departmentId
+    );
     assertFacultyAssignedHandler(
       actor.role,
       actor.userId,
       complaint.currentAssigneeId
     );
+    assertComplaintMutable(complaint.status);
 
     if (
       actor.role === "Student" &&
@@ -503,6 +520,12 @@ export class UpdateComplaintAttributesUseCase {
       );
     }
 
+    assertHodDepartmentWriteOwnership(
+      actor.role,
+      actor.departmentId,
+      loaded.raw.departmentId
+    );
+
     if (loaded.raw.status === "Closed") {
       throw new ApplicationError(
         "CONFLICT",
@@ -516,17 +539,6 @@ export class UpdateComplaintAttributesUseCase {
         "CONFLICT",
         "The complaint was updated by another actor; refresh and retry.",
         409
-      );
-    }
-
-    if (
-      actor.role === "HOD" &&
-      actor.departmentId !== loaded.raw.departmentId
-    ) {
-      throw new ApplicationError(
-        "FORBIDDEN",
-        "HOD may only update complaints within their department scope.",
-        403
       );
     }
 

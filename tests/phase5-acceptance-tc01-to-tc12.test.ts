@@ -16,6 +16,7 @@ import {
   GetComplaintDetailUseCase,
   TransitionComplaintStatusUseCase,
   SubmitClarificationUseCase,
+  UpdateComplaintAttributesUseCase,
   type ComplaintRepositoryPort,
   type RawComplaintDetailRecord,
 } from "@/modules/complaints";
@@ -1285,5 +1286,145 @@ describe("TRD Section 15 — Complete End-to-End Acceptance Suite (TC-01 to TC-1
     expect(() =>
       getCronConfig({ CRON_SECRET: "placeholder-cron-secret-do-not-use", NODE_ENV: "production" })
     ).toThrow();
+  });
+
+  it("Post-forward HOD write ownership throws 403 FORBIDDEN before 409 Closed/immutable checks across all complaint mutation use cases", async () => {
+    const closedForwardedRaw = makeRawComplaint({
+      id: CLOSED_COMPLAINT_ID,
+      status: "Closed",
+      departmentId: DEPT_HOSTEL,
+      currentAssigneeId: null,
+      closedAt: "2026-11-29T10:00:00.000Z",
+      resolutionSummary: "Resolved by Hostel department",
+    });
+    const baseRepo = makeComplaintRepo(
+      new Map([[CLOSED_COMPLAINT_ID, closedForwardedRaw]])
+    );
+    const repoWithForwardReadScope: ComplaintRepositoryPort = {
+      ...baseRepo,
+      getComplaintDetail: async (id) => {
+        const res = await baseRepo.getComplaintDetail(id);
+        return res
+          ? { raw: res.raw, forwardedDepartmentIds: [DEPT_CSE] }
+          : null;
+      },
+    };
+    const oldDeptHod = actor("HOD", HOD_CSE_ID, DEPT_CSE);
+    const unassignedFaculty = actor("Faculty", FACULTY_ID, DEPT_CSE);
+
+    const transitionUseCase = new TransitionComplaintStatusUseCase(
+      repoWithForwardReadScope,
+      makePolicyLookup()
+    );
+    await expect(
+      transitionUseCase.execute(oldDeptHod, {
+        complaintId: CLOSED_COMPLAINT_ID,
+        toStatus: "In progress",
+        reason: "Attempt post-forward status transition",
+        expectedVersion: 2,
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    await expect(
+      transitionUseCase.execute(unassignedFaculty, {
+        complaintId: CLOSED_COMPLAINT_ID,
+        toStatus: "In progress",
+        expectedVersion: 2,
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const updateAttributesUseCase = new UpdateComplaintAttributesUseCase(
+      repoWithForwardReadScope,
+      makePolicyLookup()
+    );
+    await expect(
+      updateAttributesUseCase.execute(oldDeptHod, {
+        complaintId: CLOSED_COMPLAINT_ID,
+        priority: "High",
+        expectedVersion: 2,
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const clarifyUseCase = new SubmitClarificationUseCase(
+      repoWithForwardReadScope
+    );
+    await expect(
+      clarifyUseCase.execute(oldDeptHod, {
+        complaintId: CLOSED_COMPLAINT_ID,
+        messageType: "handler_note",
+        visibility: "handlers_only",
+        body: "Post-forward note attempt",
+        expectedVersion: 2,
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const assignUseCase = new AssignComplaintUseCase(
+      {
+        findTargetHandlerProfile: async () => ({
+          userId: FACULTY_ID,
+          accountStatus: "active",
+          role: "Faculty",
+          departmentId: DEPT_HOSTEL,
+        }),
+        assignComplaintAtomic: async () => {
+          throw new Error("Should not mutate post-forward complaint");
+        },
+        forwardComplaintAtomic: async () => {
+          throw new Error("Should not mutate post-forward complaint");
+        },
+      },
+      repoWithForwardReadScope
+    );
+    await expect(
+      assignUseCase.execute(oldDeptHod, {
+        complaintId: CLOSED_COMPLAINT_ID,
+        targetAssigneeId: FACULTY_ID,
+        reason: "Attempt assign post-forward",
+        expectedVersion: 2,
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const forwardUseCase = new ForwardComplaintUseCase(
+      {
+        findTargetHandlerProfile: async () => null,
+        assignComplaintAtomic: async () => {
+          throw new Error("Should not mutate post-forward complaint");
+        },
+        forwardComplaintAtomic: async () => {
+          throw new Error("Should not mutate post-forward complaint");
+        },
+      },
+      repoWithForwardReadScope,
+      makePolicyLookup()
+    );
+    await expect(
+      forwardUseCase.execute(oldDeptHod, {
+        complaintId: CLOSED_COMPLAINT_ID,
+        toDepartmentId: DEPT_CSE,
+        reason: "Attempt forward post-forward",
+        expectedVersion: 2,
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const escalateUseCase = new ManualEscalateComplaintUseCase(
+      {
+        listActiveRules: async () => [],
+        listBusinessHours: async () => [],
+        listActiveHolidays: async () => [],
+        escalateComplaintAtomic: async () => {
+          throw new Error("Should not mutate post-forward complaint");
+        },
+      },
+      repoWithForwardReadScope,
+      makePolicyLookup()
+    );
+    await expect(
+      escalateUseCase.execute(oldDeptHod, {
+        complaintId: CLOSED_COMPLAINT_ID,
+        targetRoleCode: "Director",
+        reason: "Attempt escalate post-forward",
+        expectedVersion: 2,
+      })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

@@ -43,10 +43,10 @@ afterEach(() => {
 });
 
 describe("Migration Audit Remediations — SQL AST & Security Invariants", () => {
-  it("parses all 10 migrations with libpg-query and contains zero destructive table/schema drops", async () => {
+  it("parses all 11 migrations with libpg-query and contains zero destructive table/schema drops", async () => {
     const dir = path.join(ROOT, "supabase", "migrations");
     const files = fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-    expect(files).toHaveLength(10);
+    expect(files).toHaveLength(11);
 
     for (const file of files) {
       const sql = readMigration(file);
@@ -843,5 +843,32 @@ describe("Migration Audit Remediations — Infrastructure Adapter Regression Tes
     });
     expect(pendingOutcome.accountStatus).toBe("pending_approval");
     expect(pendingOutcome.provisionedRole).toBeNull();
+  });
+
+  it("001100 AST check: replaces unassigned v_priority_row record with scalar v_resolved_priority in SECURITY INVOKER rpc_submit_complaint", async () => {
+    const sql001100 = readMigration(
+      "20261205001100_fix_submit_complaint_null_priority.sql"
+    );
+    const parsed = await parse(sql001100);
+    expect(parsed.stmts?.length ?? 0).toBe(3);
+
+    const rpcBlock = extractFunctionBlock(
+      sql001100,
+      "public.rpc_submit_complaint"
+    );
+    expect(rpcBlock).toContain("SECURITY INVOKER");
+    expect(rpcBlock).toContain("SET search_path = ''");
+    expect(rpcBlock).toContain("v_resolved_priority text := NULL;");
+    expect(rpcBlock).not.toContain("v_priority_row");
+
+    const plAst = await parsePlPgSQL(rpcBlock);
+    expect(plAst).toBeDefined();
+
+    expect(sql001100).toContain(
+      "REVOKE ALL ON FUNCTION public.rpc_submit_complaint(text, text, uuid, uuid, text, uuid, text, text) FROM PUBLIC, anon;"
+    );
+    expect(sql001100).toContain(
+      "GRANT EXECUTE ON FUNCTION public.rpc_submit_complaint(text, text, uuid, uuid, text, uuid, text, text) TO authenticated;"
+    );
   });
 });
