@@ -16,14 +16,23 @@ export default async function ManagementLayout({
       role={actor.role}
       userFullName={actor.fullName}
       navItems={[
-        { href: "/management", label: "Governance Overview" },
+        { href: "/management", label: "Governance Overview", icon: "overview" },
         {
           href: "/management/reference-data",
           label: "Reference Data & Policies",
+          icon: "reference-data",
         },
-        { href: "/management/roles", label: "Role Provisioning" },
-        { href: "/management/reports", label: "Aggregate Reports" },
-        { href: "/management/audit-logs", label: "Admin Audit Logs" },
+        { href: "/management/roles", label: "Role Provisioning", icon: "roles" },
+        {
+          href: "/management/reports",
+          label: "Aggregate Reports",
+          icon: "analytics",
+        },
+        {
+          href: "/management/audit-logs",
+          label: "Admin Audit Logs",
+          icon: "audit-logs",
+        },
       ]}
     >
       {children}

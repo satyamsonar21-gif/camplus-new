@@ -1,4 +1,10 @@
-import { KpiCard } from "@/presentation";
+import {
+  AlertTriangleIcon,
+  BuildingIcon,
+  ClockIcon,
+  KpiCard,
+  LockIcon,
+} from "@/presentation";
 import { ComplaintQueueView } from "@/modules/complaints/presentation";
 import { requireRoleAccess } from "../_lib/role-guard";
 
@@ -25,23 +31,27 @@ export default async function DirectorDashboardPage() {
           staggerIndex={0}
           label="Institution Total"
           value={summary.totalVisibleCount ?? supLabel}
+          icon={<BuildingIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={1}
           label="Open Cases"
           value={summary.openCount ?? supLabel}
           tone="accent"
+          icon={<ClockIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={2}
           label="Escalated Cases"
           value={summary.escalatedCount ?? supLabel}
           tone="danger"
+          icon={<AlertTriangleIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={3}
           label="Closed Cases"
           value={summary.closedCount ?? supLabel}
+          icon={<LockIcon className="h-4 w-4" />}
         />
       </div>
 

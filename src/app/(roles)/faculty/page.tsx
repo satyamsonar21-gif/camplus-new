@@ -1,4 +1,10 @@
-import { KpiCard } from "@/presentation";
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  InboxStackIcon,
+  KpiCard,
+} from "@/presentation";
 import { ComplaintQueueView } from "@/modules/complaints/presentation";
 import { getPersonalOverviewKpis } from "../_lib/overview-kpis";
 import { requireRoleAccess } from "../_lib/role-guard";
@@ -24,23 +30,27 @@ export default async function FacultyDashboardPage() {
           staggerIndex={0}
           label="Assigned Cases"
           value={summary.totalCount}
+          icon={<InboxStackIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={1}
           label="Active Workload"
           value={summary.openCount}
           tone="accent"
+          icon={<ClockIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={2}
           label="Escalated"
           value={summary.escalatedCount}
           tone="danger"
+          icon={<AlertTriangleIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={3}
           label="Resolved"
           value={summary.resolvedCount}
+          icon={<CheckCircleIcon className="h-4 w-4" />}
         />
       </div>
 

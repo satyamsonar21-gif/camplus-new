@@ -21,7 +21,38 @@ export {
   type AttachmentUploaderProps,
   type UploadedAttachmentItem,
 } from "./components/AttachmentUploader";
-export { AppShell, type AppShellProps, type NavItem } from "./components/AppShell";
+export {
+  AppShell,
+  type AppShellProps,
+  type NavItem,
+} from "./components/AppShell";
+export {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  AlertTriangleIcon,
+  BarChartIcon,
+  BellIcon,
+  BuildingIcon,
+  CheckCircleIcon,
+  ClipboardCheckIcon,
+  ClockIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FilePlusIcon,
+  FolderCheckIcon,
+  InboxStackIcon,
+  LayoutGridIcon,
+  LockIcon,
+  LogOutIcon,
+  MenuIcon,
+  PortalNavIcon,
+  ShieldCheckIcon,
+  SlidersIcon,
+  UsersIcon,
+  XIcon,
+  type IconProps,
+  type PortalNavIconKey,
+} from "./components/Icons";
 export {
   PageTransition,
   RouteProgressBar,

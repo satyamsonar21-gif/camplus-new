@@ -15,7 +15,7 @@ export default async function FacultyLayout({
     <AppShell
       role={actor.role}
       userFullName={actor.fullName}
-      navItems={[{ href: "/faculty", label: "Assigned Queue" }]}
+      navItems={[{ href: "/faculty", label: "Assigned Queue", icon: "complaints" }]}
     >
       {children}
     </AppShell>

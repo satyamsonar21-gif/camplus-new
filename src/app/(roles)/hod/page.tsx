@@ -1,4 +1,10 @@
-import { KpiCard } from "@/presentation";
+import {
+  AlertTriangleIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  InboxStackIcon,
+  KpiCard,
+} from "@/presentation";
 import { ComplaintQueueView } from "@/modules/complaints/presentation";
 import { requireRoleAccess } from "../_lib/role-guard";
 
@@ -25,23 +31,27 @@ export default async function HodDashboardPage() {
           staggerIndex={0}
           label="Department Cases"
           value={summary.totalVisibleCount ?? supLabel}
+          icon={<InboxStackIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={1}
           label="Open / In Review"
           value={summary.openCount ?? supLabel}
           tone="accent"
+          icon={<ClockIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={2}
           label="Escalated"
           value={summary.escalatedCount ?? supLabel}
           tone="danger"
+          icon={<AlertTriangleIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={3}
           label="Resolved"
           value={summary.resolvedCount ?? supLabel}
+          icon={<CheckCircleIcon className="h-4 w-4" />}
         />
       </div>
 

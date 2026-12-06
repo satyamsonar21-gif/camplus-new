@@ -1,5 +1,15 @@
 import Link from "next/link";
-import { KpiCard, StatusBadge, formatUtcToLocal } from "@/presentation";
+import {
+  ArrowRightIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  FilePlusIcon,
+  InboxStackIcon,
+  KpiCard,
+  LockIcon,
+  StatusBadge,
+  formatUtcToLocal,
+} from "@/presentation";
 import { getPersonalOverviewKpis } from "../_lib/overview-kpis";
 import { requireRoleAccess } from "../_lib/role-guard";
 
@@ -27,9 +37,10 @@ export default async function StudentDashboardPage() {
         </div>
         <Link
           href="/student/submit"
-          className="rounded-xl bg-indigo-800 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-900 hover:shadow-md"
+          className="inline-flex items-center gap-2 rounded-xl bg-indigo-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-950 hover:shadow-md"
         >
-          Submit New Complaint
+          <FilePlusIcon className="h-4 w-4" />
+          <span>Submit New Complaint</span>
         </Link>
       </div>
 
@@ -38,22 +49,26 @@ export default async function StudentDashboardPage() {
           staggerIndex={0}
           label="My Total Complaints"
           value={summary.totalCount}
+          icon={<InboxStackIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={1}
           label="Open / In Progress"
           value={summary.openCount}
           tone="accent"
+          icon={<ClockIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={2}
           label="Resolved"
           value={summary.resolvedCount}
+          icon={<CheckCircleIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={3}
           label="Closed"
           value={summary.closedCount}
+          icon={<LockIcon className="h-4 w-4" />}
         />
       </div>
 
@@ -64,9 +79,10 @@ export default async function StudentDashboardPage() {
           </h2>
           <Link
             href="/student/complaints"
-            className="text-xs font-semibold text-indigo-800 hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-800 hover:underline"
           >
-            View all complaints &rarr;
+            <span>View all complaints</span>
+            <ArrowRightIcon className="h-3.5 w-3.5" />
           </Link>
         </div>
 
@@ -80,9 +96,10 @@ export default async function StudentDashboardPage() {
             </p>
             <Link
               href="/student/submit"
-              className="mt-4 inline-flex rounded-xl bg-indigo-800 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-900"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-900 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-950"
             >
-              Submit Complaint
+              <FilePlusIcon className="h-3.5 w-3.5" />
+              <span>Submit Complaint</span>
             </Link>
           </div>
         ) : (

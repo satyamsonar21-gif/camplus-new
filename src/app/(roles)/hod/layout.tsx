@@ -17,8 +17,12 @@ export default async function HodLayout({
       userFullName={actor.fullName}
       departmentLabel={actor.departmentId ? "Department Head" : null}
       navItems={[
-        { href: "/hod", label: "Department Queue" },
-        { href: "/hod/analytics", label: "Department Analytics" },
+        { href: "/hod", label: "Department Queue", icon: "complaints" },
+        {
+          href: "/hod/analytics",
+          label: "Department Analytics",
+          icon: "analytics",
+        },
       ]}
     >
       {children}

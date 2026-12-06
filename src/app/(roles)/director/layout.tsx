@@ -16,8 +16,12 @@ export default async function DirectorLayout({
       role={actor.role}
       userFullName={actor.fullName}
       navItems={[
-        { href: "/director", label: "Institution Oversight" },
-        { href: "/director/analytics", label: "Institution Analytics" },
+        { href: "/director", label: "Institution Oversight", icon: "overview" },
+        {
+          href: "/director/analytics",
+          label: "Institution Analytics",
+          icon: "analytics",
+        },
       ]}
     >
       {children}

@@ -6,11 +6,20 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { CampusRole } from "@/shared/domain";
 import { formatUtcToLocal, getRoleDisplayName } from "../formatting";
 import { AlertBanner, extractSafeApiError } from "./AlertBanner";
+import {
+  BellIcon,
+  LogOutIcon,
+  MenuIcon,
+  PortalNavIcon,
+  XIcon,
+  type PortalNavIconKey,
+} from "./Icons";
 import { RouteProgressBar } from "./PageTransition";
 
 export interface NavItem {
   readonly href: string;
   readonly label: string;
+  readonly icon?: PortalNavIconKey;
 }
 
 export interface AppShellProps {
@@ -29,6 +38,20 @@ interface NotificationBellItem {
   readonly channel: string;
   readonly createdAt: string;
   readonly readAt: string | null;
+}
+
+function inferNavIcon(item: NavItem): PortalNavIconKey {
+  if (item.icon) return item.icon;
+  if (item.href.endsWith("/submit")) return "submit";
+  if (item.href.endsWith("/notifications")) return "notifications";
+  if (item.href.endsWith("/analytics") || item.href.endsWith("/reports")) {
+    return "analytics";
+  }
+  if (item.href.endsWith("/reference-data")) return "reference-data";
+  if (item.href.endsWith("/roles")) return "roles";
+  if (item.href.endsWith("/audit-logs")) return "audit-logs";
+  if (item.href.includes("/complaints")) return "complaints";
+  return "overview";
 }
 
 export function AppShell({
@@ -131,12 +154,37 @@ export function AppShell({
     }
   }
 
+  const brandHeader = (
+    <div className="border-b border-slate-200/80 px-5 py-4">
+      <div className="flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-950 via-indigo-900 to-indigo-700 text-xs font-bold tracking-wider text-white shadow-xs"
+        >
+          CP
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold tracking-tight text-slate-900">
+            Campus Plus
+          </p>
+          <p className="truncate text-[11px] font-medium text-slate-500">
+            RCPIT, Shirpur
+          </p>
+        </div>
+      </div>
+      <p className="mt-3 inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-900">
+        {getRoleDisplayName(role)}
+      </p>
+    </div>
+  );
+
   const navContent = (
     <nav aria-label={`${role} portal navigation`} className="space-y-1 p-3.5">
       {navItems.map((item) => {
         const active =
           pathname === item.href ||
           (item.href !== navItems[0]?.href && pathname.startsWith(item.href));
+        const iconKey = inferNavIcon(item);
         return (
           <Link
             key={item.href}
@@ -152,13 +200,23 @@ export function AppShell({
             }`}
             aria-current={active ? "page" : undefined}
           >
-            <span>{item.label}</span>
+            <span className="flex min-w-0 items-center gap-2.5">
+              <PortalNavIcon
+                name={iconKey}
+                className={`h-4 w-4 shrink-0 transition-colors ${
+                  active
+                    ? "text-teal-300"
+                    : "text-slate-500 group-hover:text-indigo-800"
+                }`}
+              />
+              <span className="truncate">{item.label}</span>
+            </span>
             <span
               aria-hidden="true"
-              className={`h-1.5 w-1.5 rounded-full transition-all duration-150 ${
+              className={`h-1.5 w-1.5 shrink-0 rounded-full transition-all duration-150 ${
                 active
-                  ? "bg-teal-300 scale-100"
-                  : "bg-slate-400 scale-0 group-hover:scale-100"
+                  ? "scale-100 bg-teal-300"
+                  : "scale-0 bg-slate-400 group-hover:scale-100"
               }`}
             />
           </Link>
@@ -167,51 +225,33 @@ export function AppShell({
     </nav>
   );
 
+  const userFooter = (
+    <div className="border-t border-slate-200/80 bg-slate-50/70 p-4 text-xs text-slate-600">
+      <p className="truncate font-semibold text-slate-900">{userFullName}</p>
+      {departmentLabel ? (
+        <p className="mt-0.5 truncate text-slate-600">Dept: {departmentLabel}</p>
+      ) : null}
+      <p className="mt-1 text-[11px] text-slate-500">
+        Server-verified institutional access
+      </p>
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-[#f4f6fb] text-slate-900 lg:flex">
       <RouteProgressBar active={navPending} label="Navigating..." />
 
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-68 shrink-0 flex-col border-r border-slate-200/90 bg-white lg:flex">
-        <div className="border-b border-slate-200/80 px-5 py-4">
-          <div className="flex items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-900 to-indigo-700 text-xs font-bold tracking-wider text-white shadow-xs"
-            >
-              CP
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold tracking-tight text-slate-900">
-                Campus Plus
-              </p>
-              <p className="truncate text-[11px] font-medium text-slate-500">
-                RCPIT, Shirpur
-              </p>
-            </div>
-          </div>
-          <p className="mt-2.5 inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-900">
-            {getRoleDisplayName(role)}
-          </p>
-        </div>
-
+      {/* Full-Height Fixed Desktop Left Sidebar (w-64) */}
+      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200/90 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen">
+        {brandHeader}
         <div className="flex-1 overflow-y-auto">{navContent}</div>
-
-        <div className="border-t border-slate-200/80 bg-slate-50/60 p-4 text-xs text-slate-600">
-          <p className="font-semibold text-slate-900">{userFullName}</p>
-          {departmentLabel ? (
-            <p className="mt-0.5 text-slate-600">Dept: {departmentLabel}</p>
-          ) : null}
-          <p className="mt-1 text-[11px] text-slate-500">
-            Server-verified institutional access
-          </p>
-        </div>
+        {userFooter}
       </aside>
 
-      {/* Main Content Wrapper */}
+      {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
-          <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="flex items-center gap-3">
               <button
                 type="button"
@@ -219,9 +259,14 @@ export function AppShell({
                 aria-expanded={mobileNavOpen}
                 aria-controls="mobile-role-drawer"
                 onClick={() => setMobileNavOpen((prev) => !prev)}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 lg:hidden"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 lg:hidden"
               >
-                {mobileNavOpen ? "Close" : "Menu"}
+                {mobileNavOpen ? (
+                  <XIcon className="h-4 w-4" />
+                ) : (
+                  <MenuIcon className="h-4 w-4" />
+                )}
+                <span>{mobileNavOpen ? "Close" : "Menu"}</span>
               </button>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-900">
                 <span
@@ -230,7 +275,7 @@ export function AppShell({
                 />
                 {role}
               </span>
-              <span className="hidden text-sm font-medium text-slate-700 sm:inline">
+              <span className="hidden truncate text-sm font-medium text-slate-700 sm:inline">
                 {userFullName}
               </span>
             </div>
@@ -244,6 +289,7 @@ export function AppShell({
                   }}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                 >
+                  <BellIcon className="h-3.5 w-3.5 text-slate-600" />
                   <span>Notifications</span>
                   {unreadCount > 0 ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
@@ -263,6 +309,7 @@ export function AppShell({
                   onClick={() => setBellOpen((prev) => !prev)}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
                 >
+                  <BellIcon className="h-3.5 w-3.5 text-slate-600" />
                   <span>Notifications</span>
                   {unreadCount > 0 ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
@@ -280,9 +327,10 @@ export function AppShell({
                 type="button"
                 disabled={signingOut}
                 onClick={() => void handleSignOut()}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-slate-400 hover:bg-slate-100 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-slate-400 hover:bg-slate-100 disabled:opacity-50"
               >
-                {signingOut ? "Signing out..." : "Sign out"}
+                <LogOutIcon className="h-3.5 w-3.5 text-slate-600" />
+                <span>{signingOut ? "Signing out..." : "Sign out"}</span>
               </button>
 
               {bellOpen && !notificationsHref ? (
@@ -346,28 +394,44 @@ export function AppShell({
               ) : null}
             </div>
           </div>
-
-          {mobileNavOpen ? (
-            <>
-              <div
-                aria-hidden="true"
-                onClick={() => setMobileNavOpen(false)}
-                className="cp-fade-in fixed inset-0 top-16 z-20 bg-slate-950/35 backdrop-blur-[2px] lg:hidden"
-              />
-              <div
-                id="mobile-role-drawer"
-                className="cp-drawer-down relative z-30 border-t border-slate-200 bg-white shadow-lg lg:hidden"
-              >
-                {navContent}
-              </div>
-            </>
-          ) : null}
         </header>
+
+        {/* Smooth Mobile Slide-Over Navigation Drawer */}
+        {mobileNavOpen ? (
+          <>
+            <div
+              aria-hidden="true"
+              onClick={() => setMobileNavOpen(false)}
+              className="cp-fade-in fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] lg:hidden"
+            />
+            <div
+              id="mobile-role-drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Navigation menu"
+              className="cp-slide-right fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-white shadow-2xl lg:hidden"
+            >
+              <div className="flex items-center justify-between border-b border-slate-200/80 pr-3">
+                <div className="flex-1">{brandHeader}</div>
+                <button
+                  type="button"
+                  aria-label="Close navigation menu"
+                  onClick={() => setMobileNavOpen(false)}
+                  className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                >
+                  <XIcon className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto">{navContent}</div>
+              {userFooter}
+            </div>
+          </>
+        ) : null}
 
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6"
+          className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8"
         >
           {signOutError ? (
             <AlertBanner

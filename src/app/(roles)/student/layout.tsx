@@ -18,10 +18,14 @@ export default async function StudentLayout({
       departmentLabel={actor.departmentId ? "Assigned Dept" : null}
       notificationsHref="/student/notifications"
       navItems={[
-        { href: "/student", label: "Overview" },
-        { href: "/student/submit", label: "Submit Complaint" },
-        { href: "/student/complaints", label: "My Complaints" },
-        { href: "/student/notifications", label: "Notifications" },
+        { href: "/student", label: "Overview", icon: "overview" },
+        { href: "/student/submit", label: "Submit Complaint", icon: "submit" },
+        { href: "/student/complaints", label: "My Complaints", icon: "complaints" },
+        {
+          href: "/student/notifications",
+          label: "Notifications",
+          icon: "notifications",
+        },
       ]}
     >
       {children}

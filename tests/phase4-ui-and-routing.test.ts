@@ -27,7 +27,8 @@ import {
   type ComplaintTaxonomyView,
 } from "@/modules/complaints/presentation";
 import { AnalyticsDashboardPanel } from "@/modules/analytics/presentation";
-import { formatUtcToLocal } from "@/presentation/formatting";
+import { LoginForm } from "@/modules/identity/presentation";
+import { AppShell, formatUtcToLocal } from "@/presentation";
 
 const redirectMock = vi.fn((url: string) => {
   const err = new Error(`NEXT_REDIRECT:${url}`);
@@ -512,6 +513,41 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
     expect(formatted).toBe("05 Dec 2026, 10:36 pm");
     expect(formatted).not.toMatch(/[\u00a0\u202f]/);
     expect(formatUtcToLocal(null)).toBe("—");
+  });
+
+  it("renders redesigned AppShell sidebar/canvas and LoginForm password toggle + safe OAuth fallback", () => {
+    const loginHtml = renderToStaticMarkup(
+      React.createElement(LoginForm, {
+        nextPath: "/student",
+        oauthError: "google_oauth_unavailable",
+      })
+    );
+    expect(loginHtml).toContain("Show password");
+    expect(loginHtml).toContain("Google SSO unavailable");
+    expect(loginHtml).toContain("Google SSO is not enabled in this environment");
+    expect(loginHtml).not.toContain("/api/auth/oauth/google");
+
+    const shellProps: Omit<React.ComponentProps<typeof AppShell>, "children"> = {
+      role: "Student",
+      userFullName: "Test Student",
+      navItems: [
+        { href: "/student", label: "Overview", icon: "overview" },
+        { href: "/student/submit", label: "Submit Complaint", icon: "submit" },
+      ],
+      notificationsHref: "/student/notifications",
+    };
+    const shellHtml = renderToStaticMarkup(
+      React.createElement(
+        AppShell as React.ComponentType<typeof shellProps>,
+        shellProps,
+        React.createElement("div", null, "Portal body")
+      )
+    );
+    expect(shellHtml).toContain("w-64");
+    expect(shellHtml).toContain("max-w-7xl");
+    expect(shellHtml).toContain("Overview");
+    expect(shellHtml).toContain("Submit Complaint");
+    expect(shellHtml).toContain("<svg");
   });
 });
 

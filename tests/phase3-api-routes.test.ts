@@ -58,6 +58,7 @@ const mockState = vi.hoisted(() => ({
   deletedPaths: [] as string[],
   oauthAccountStatus: "active" as "active" | "pending_approval" | "suspended",
   oauthRedirectTo: null as string | null,
+  oauthStartThrows: false,
   cronEscalationRuns: 0,
 }));
 
@@ -381,6 +382,9 @@ vi.mock("@/shared/infrastructure/composition", async (importOriginal) => {
           displayName: "Student User",
         }),
         getGoogleOAuthStartUrl: async (redirectTo: string) => {
+          if (mockState.oauthStartThrows) {
+            throw new Error("Google sign-in is not currently available.");
+          }
           mockState.oauthRedirectTo = redirectTo;
           return `https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=${encodeURIComponent(redirectTo)}`;
         },
@@ -465,6 +469,7 @@ beforeEach(() => {
   mockState.deletedPaths = [];
   mockState.oauthAccountStatus = "active";
   mockState.oauthRedirectTo = null;
+  mockState.oauthStartThrows = false;
   mockState.cronEscalationRuns = 0;
   mockState.rawComplaint = {
     id: COMPLAINT_ID,
@@ -825,6 +830,36 @@ describe("Phase 3 — OAuth Callback Open-Redirect Rejection & Sign-Out", () => 
     const callbackUrl = new URL(mockState.oauthRedirectTo ?? "");
     expect(callbackUrl.pathname).toBe("/auth/callback");
     expect(callbackUrl.searchParams.get("app_state")).toBe(stateCookie?.value);
+  });
+
+  it("redirects cleanly to /login?error=google_oauth_unavailable when Google OAuth fails or is disabled", async () => {
+    mockState.oauthStartThrows = true;
+    const errorRedirect = await googleOAuthRoute.GET(
+      makeReq("http://localhost:3000/api/auth/oauth/google?next=%2Fstudent")
+    );
+    expect(errorRedirect.status).toBe(307);
+    expect(errorRedirect.headers.get("location")).toBe(
+      "http://localhost:3000/login?error=google_oauth_unavailable"
+    );
+    expect(errorRedirect.headers.get("cache-control")).toBe("no-store, private");
+
+    const prevFlag = process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED;
+    process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED = "false";
+    try {
+      const disabledRedirect = await googleOAuthRoute.GET(
+        makeReq("http://localhost:3000/api/auth/oauth/google")
+      );
+      expect(disabledRedirect.status).toBe(307);
+      expect(disabledRedirect.headers.get("location")).toBe(
+        "http://localhost:3000/login?error=google_oauth_unavailable"
+      );
+    } finally {
+      if (prevFlag === undefined) {
+        delete process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED;
+      } else {
+        process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ENABLED = prevFlag;
+      }
+    }
   });
 
   it("FR-003: rejects OAuth callbacks when app state is missing or does not match the cookie", async () => {
