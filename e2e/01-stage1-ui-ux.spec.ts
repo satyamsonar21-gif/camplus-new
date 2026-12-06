@@ -23,7 +23,7 @@ test.describe("[Stage 1] UI/UX — Landmarks, Buttons, Forms, Modals & Navigatio
     await expect(page.locator("main#main-content")).toBeVisible();
     await expect(page.locator("footer")).toBeVisible();
 
-    for (const hash of ["#how-it-works", "#workspaces", "#security"]) {
+    for (const hash of ["#how-it-works", "#features", "#about", "#contact"]) {
       const link = page.locator(`header a[href="${hash}"]`).first();
       await expect(link).toBeVisible();
       await link.click();
@@ -35,7 +35,7 @@ test.describe("[Stage 1] UI/UX — Landmarks, Buttons, Forms, Modals & Navigatio
 
     await page.locator('header a[href="/login"]').first().click();
     await page.waitForURL("**/login");
-    await expect(page.locator("h1")).toContainText("Institutional Sign In");
+    await expect(page.locator("h1")).toContainText("Welcome Back");
     budget.assertClean();
   });
 

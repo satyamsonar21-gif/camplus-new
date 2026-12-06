@@ -27,7 +27,8 @@ import {
   type ComplaintTaxonomyView,
 } from "@/modules/complaints/presentation";
 import { AnalyticsDashboardPanel } from "@/modules/analytics/presentation";
-import { LoginForm } from "@/modules/identity/presentation";
+import { LoginForm, RegisterForm } from "@/modules/identity/presentation";
+import RegisterPage from "@/app/(auth)/register/page";
 import {
   ActionRequiredBanner,
   AppShell,
@@ -50,6 +51,24 @@ const redirectMock = vi.fn((url: string) => {
 });
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/shared/infrastructure/composition", () => ({
+  createRequestContainer: async () => ({
+    resolveCallerIdentity: async () => {
+      throw new ApplicationError("UNAUTHENTICATED", "No session", 401);
+    },
+  }),
+  createAuthCallbackContainer: async () => ({
+    listPublicDepartmentsUseCase: {
+      execute: async () => [
+        {
+          id: "11111111-1111-4111-8111-111111111111",
+          code: "COMP",
+          name: "Computer Engineering",
+        },
+      ],
+    },
+  }),
+}));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => redirectMock(url),
   useRouter: () => ({
@@ -605,7 +624,7 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
     expect(formatUtcToLocal(null)).toBe("—");
   });
 
-  it("renders redesigned AppShell sidebar/canvas and LoginForm password toggle + safe OAuth fallback", () => {
+  it("renders redesigned AppShell sidebar/canvas and LoginForm password toggle + safe OAuth fallback", async () => {
     const loginHtml = renderToStaticMarkup(
       React.createElement(LoginForm, {
         nextPath: "/student",
@@ -613,9 +632,39 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
       })
     );
     expect(loginHtml).toContain("Show password");
+    expect(loginHtml).toContain("Select Your Role");
+    expect(loginHtml).toContain("Forgot Password?");
     expect(loginHtml).toContain("Google SSO unavailable");
     expect(loginHtml).toContain("Google SSO is not enabled in this environment");
     expect(loginHtml).not.toContain("/api/auth/oauth/google");
+
+    const registerHtml = renderToStaticMarkup(
+      React.createElement(RegisterForm, {
+        initialRole: "Faculty",
+        initialDepartments: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            code: "COMP",
+            name: "Computer Engineering",
+          },
+        ],
+      })
+    );
+    expect(registerHtml).toContain("Select Your Institutional Role");
+    expect(registerHtml).toContain("Faculty / Employee ID");
+    expect(registerHtml).toContain("Computer Engineering (COMP)");
+    expect(registerHtml).toContain("Password strength:");
+    expect(registerHtml).toContain("Terms of Service");
+    expect(registerHtml).toContain("Verification Required (Faculty)");
+
+    const registerPageElement = await RegisterPage({
+      searchParams: Promise.resolve({ role: "HOD" }),
+    });
+    const registerPageHtml = renderToStaticMarkup(registerPageElement);
+    expect(registerPageHtml).toContain("Create Your Campus Plus Account");
+    expect(registerPageHtml).toContain("Computer Engineering (COMP)");
+    expect(registerPageHtml).toContain("Back to Login");
+    expect(registerPageHtml).toContain("Verification Required (HOD)");
 
     const shellProps: Omit<React.ComponentProps<typeof AppShell>, "children"> = {
       role: "Student",

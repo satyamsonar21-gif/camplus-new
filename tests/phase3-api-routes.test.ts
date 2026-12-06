@@ -1,10 +1,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
+import { ApplicationError } from "@/shared/application";
 import type { CampusRole, ComplaintStatus } from "@/shared/domain";
 import {
   ResolveVerifiedIdentityUseCase,
   CompleteOAuthCallbackUseCase,
   InitiateGoogleOAuthUseCase,
+  ListPublicDepartmentsUseCase,
+  RegisterAccountUseCase,
+  RequestPasswordResetUseCase,
+  SignInWithPasswordUseCase,
   SignOutUseCase,
   type VerifiedIdentityContext,
 } from "@/modules/identity";
@@ -57,8 +62,11 @@ const mockState = vi.hoisted(() => ({
   storageBytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
   deletedPaths: [] as string[],
   oauthAccountStatus: "active" as "active" | "pending_approval" | "suspended",
+  oauthRole: "Student" as CampusRole,
   oauthRedirectTo: null as string | null,
   oauthStartThrows: false,
+  duplicateRegisterEmail: false,
+  resetEmailsRequested: [] as string[],
   cronEscalationRuns: 0,
 }));
 
@@ -373,7 +381,9 @@ vi.mock("@/shared/infrastructure/composition", async (importOriginal) => {
           userId: "99999999-9999-4999-8999-999999999999",
           accountStatus: mockState.oauthAccountStatus,
           provisionedRole:
-            mockState.oauthAccountStatus === "active" ? "Student" : null,
+            mockState.oauthAccountStatus === "active"
+              ? mockState.oauthRole
+              : null,
         }),
         signInWithPassword: async () => ({
           id: "99999999-9999-4999-8999-999999999999",
@@ -389,12 +399,62 @@ vi.mock("@/shared/infrastructure/composition", async (importOriginal) => {
           return `https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=${encodeURIComponent(redirectTo)}`;
         },
         signOutCurrentSession: async () => undefined,
+        listActiveDepartments: async () => [
+          {
+            id: "77777777-7777-4777-8777-777777777777",
+            code: "COMP",
+            name: "Computer Engineering",
+          },
+          {
+            id: "88888888-8888-4888-8888-888888888888",
+            code: "IT",
+            name: "Information Technology",
+          },
+        ],
+        registerUserWithOnboarding: async (input: {
+          requestedRole: CampusRole;
+          email: string;
+        }) => {
+          if (mockState.duplicateRegisterEmail) {
+            throw new ApplicationError(
+              "CONFLICT",
+              "An account with this email address is already registered.",
+              409
+            );
+          }
+          if (input.requestedRole === "Student") {
+            const approved = input.email.endsWith("@rcpit.ac.in");
+            return approved
+              ? {
+                  status: "active" as const,
+                  roleStatus: "activated_student_domain" as const,
+                  message: "Verified Student account activated.",
+                }
+              : {
+                  status: "pending_approval" as const,
+                  roleStatus: "pending_domain_verification" as const,
+                  message: "Pending domain verification.",
+                };
+          }
+          return {
+            status: "pending_approval" as const,
+            roleStatus: "pending_admin_approval" as const,
+            message: `Pending Institutional Management approval for ${input.requestedRole}.`,
+          };
+        },
+        requestPasswordReset: async (email: string) => {
+          mockState.resetEmailsRequested.push(email);
+        },
       };
       return {
         canonicalOrigin: "http://localhost:3000",
         completeOAuthCallbackUseCase: new CompleteOAuthCallbackUseCase(oauthPort),
+        signInWithPasswordUseCase: new SignInWithPasswordUseCase(oauthPort),
         initiateGoogleOAuthUseCase: new InitiateGoogleOAuthUseCase(oauthPort),
         signOutUseCase: new SignOutUseCase(oauthPort),
+        listPublicDepartmentsUseCase: new ListPublicDepartmentsUseCase(oauthPort),
+        registerAccountUseCase: new RegisterAccountUseCase(oauthPort),
+        requestPasswordResetUseCase: new RequestPasswordResetUseCase(oauthPort),
       };
     },
     createCronWorkerContainer: (headers: Headers) => {
@@ -436,6 +496,10 @@ import * as adminAuditLogsRoute from "@/app/api/admin/audit-logs/route";
 import * as oauthCallbackRoute from "@/app/(auth)/auth/callback/route";
 import * as googleOAuthRoute from "@/app/api/auth/oauth/google/route";
 import * as signoutRoute from "@/app/api/auth/signout/route";
+import * as publicDepartmentsRoute from "@/app/api/public/departments/route";
+import * as authRegisterRoute from "@/app/api/auth/register/route";
+import * as authForgotPasswordRoute from "@/app/api/auth/forgot-password/route";
+import * as authLoginRoute from "@/app/api/auth/login/route";
 import * as cronEscalationsRoute from "@/app/api/internal/cron/escalations/route";
 import * as cronNotificationsRoute from "@/app/api/internal/cron/notifications/route";
 import * as cronStorageCleanupRoute from "@/app/api/internal/cron/storage-cleanup/route";
@@ -468,8 +532,11 @@ beforeEach(() => {
   mockState.storageBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
   mockState.deletedPaths = [];
   mockState.oauthAccountStatus = "active";
+  mockState.oauthRole = "Student";
   mockState.oauthRedirectTo = null;
   mockState.oauthStartThrows = false;
+  mockState.duplicateRegisterEmail = false;
+  mockState.resetEmailsRequested = [];
   mockState.cronEscalationRuns = 0;
   mockState.rawComplaint = {
     id: COMPLAINT_ID,
@@ -1028,5 +1095,167 @@ describe("Phase 3 — Cron Timing-Safe Authorization, Anti-Self-Elevation & Erro
     const json = JSON.parse(text);
     expect(json.error.code).toBe("INTERNAL_ERROR");
     expect(typeof json.error.correlationId).toBe("string");
+  });
+
+  it("serves public active departments cleanly with no-store security headers on GET /api/public/departments", async () => {
+    const res = await publicDepartmentsRoute.GET(
+      makeReq("http://localhost:3000/api/public/departments")
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store, private");
+    const json = (await res.json()) as {
+      departments: Array<{ id: string; code: string; name: string }>;
+    };
+    expect(json.departments).toHaveLength(2);
+    expect(json.departments[0]).toEqual({
+      id: "77777777-7777-4777-8777-777777777777",
+      code: "COMP",
+      name: "Computer Engineering",
+    });
+  });
+
+  it("enforces controlled onboarding and zero self-elevation on POST /api/auth/register", async () => {
+    const deptId = "77777777-7777-4777-8777-777777777777";
+
+    // 1. Approved-domain Student activates cleanly
+    const activeStudentRes = await authRegisterRoute.POST(
+      makeReq("http://localhost:3000/api/auth/register", {
+        method: "POST",
+        body: {
+          requestedRole: "Student",
+          fullName: "Aarav Patil",
+          institutionalCode: "STU-2026-001",
+          email: "aarav@rcpit.ac.in",
+          departmentId: deptId,
+          courseProgram: "B.Tech COMP",
+          academicYear: "Third Year",
+          password: "CampusUser2026!",
+          acceptedTerms: true,
+        },
+      })
+    );
+    expect(activeStudentRes.status).toBe(201);
+    expect(activeStudentRes.headers.get("cache-control")).toBe("no-store, private");
+    expect(await activeStudentRes.json()).toMatchObject({
+      status: "active",
+      roleStatus: "activated_student_domain",
+    });
+
+    // 2. Non-approved-domain Student stays pending_approval
+    const pendingStudentRes = await authRegisterRoute.POST(
+      makeReq("http://localhost:3000/api/auth/register", {
+        method: "POST",
+        body: {
+          requestedRole: "Student",
+          fullName: "Neha Joshi",
+          institutionalCode: "STU-2026-002",
+          email: "neha@external-org.example",
+          departmentId: deptId,
+          password: "CampusUser2026!",
+          acceptedTerms: true,
+        },
+      })
+    );
+    expect(pendingStudentRes.status).toBe(201);
+    expect(await pendingStudentRes.json()).toMatchObject({
+      status: "pending_approval",
+      roleStatus: "pending_domain_verification",
+    });
+
+    // 3. Privileged roles NEVER self-activate on public signup
+    for (const privRole of ["Faculty", "HOD", "Director", "Institutional Management"]) {
+      const privRes = await authRegisterRoute.POST(
+        makeReq("http://localhost:3000/api/auth/register", {
+          method: "POST",
+          body: {
+            requestedRole: privRole,
+            fullName: "Staff Applicant",
+            institutionalCode: `EMP-${privRole}`,
+            email: `${privRole.toLowerCase().replace(/\s+/g, ".")}@rcpit.ac.in`,
+            departmentId: deptId,
+            password: "CampusUser2026!",
+            acceptedTerms: true,
+          },
+        })
+      );
+      expect(privRes.status).toBe(201);
+      expect(await privRes.json()).toMatchObject({
+        status: "pending_approval",
+        roleStatus: "pending_admin_approval",
+      });
+    }
+
+    // 4. Duplicate email returns 409 Conflict
+    mockState.duplicateRegisterEmail = true;
+    const dupRes = await authRegisterRoute.POST(
+      makeReq("http://localhost:3000/api/auth/register", {
+        method: "POST",
+        body: {
+          requestedRole: "Student",
+          fullName: "Duplicate User",
+          institutionalCode: "STU-2026-999",
+          email: "aarav@rcpit.ac.in",
+          departmentId: deptId,
+          password: "CampusUser2026!",
+          acceptedTerms: true,
+        },
+      })
+    );
+    expect(dupRes.status).toBe(409);
+
+    // 5. Weak password rejects with 422
+    const weakRes = await authRegisterRoute.POST(
+      makeReq("http://localhost:3000/api/auth/register", {
+        method: "POST",
+        body: {
+          requestedRole: "Student",
+          fullName: "Weak Pw",
+          institutionalCode: "STU-2026-003",
+          email: "weak@rcpit.ac.in",
+          departmentId: deptId,
+          password: "onlyletters",
+          acceptedTerms: true,
+        },
+      })
+    );
+    expect(weakRes.status).toBe(422);
+  });
+
+  it("handles POST /api/auth/forgot-password safely without email enumeration & surfaces selectedRole guidance on /api/auth/login", async () => {
+    const forgotRes = await authForgotPasswordRoute.POST(
+      makeReq("http://localhost:3000/api/auth/forgot-password", {
+        method: "POST",
+        body: { email: "anyone@rcpit.ac.in" },
+      })
+    );
+    expect(forgotRes.status).toBe(200);
+    expect(forgotRes.headers.get("cache-control")).toBe("no-store, private");
+    expect(mockState.resetEmailsRequested).toEqual(["anyone@rcpit.ac.in"]);
+
+    // Login ignores client selectedRole for access & routes cleanly to server-verified role portal
+    mockState.oauthAccountStatus = "active";
+    mockState.oauthRole = "Student";
+    const loginRes = await authLoginRoute.POST(
+      makeReq("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        body: {
+          email: "student@rcpit.ac.in",
+          password: "Password123!",
+          selectedRole: "Director",
+          rememberMe: false,
+        },
+      })
+    );
+    expect(loginRes.status).toBe(200);
+    const loginJson = (await loginRes.json()) as {
+      provisionedRole: string;
+      redirectPath: string;
+      roleMismatchNotice: string | null;
+      rememberMe: boolean;
+    };
+    expect(loginJson.provisionedRole).toBe("Student");
+    expect(loginJson.redirectPath).toBe("/student");
+    expect(loginJson.roleMismatchNotice).toContain("Student");
+    expect(loginJson.rememberMe).toBe(false);
   });
 });

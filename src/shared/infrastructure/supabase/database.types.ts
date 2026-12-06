@@ -53,6 +53,8 @@ export interface Database {
           full_name: string;
           institutional_code: string | null;
           primary_department_id: string | null;
+          course_program: string | null;
+          academic_year: string | null;
           account_status: AccountStatus;
           created_at: string;
           updated_at: string;
@@ -63,12 +65,16 @@ export interface Database {
           full_name: string;
           institutional_code?: string | null;
           primary_department_id?: string | null;
+          course_program?: string | null;
+          academic_year?: string | null;
           account_status?: AccountStatus;
         },
         {
           full_name?: string;
           institutional_code?: string | null;
           primary_department_id?: string | null;
+          course_program?: string | null;
+          academic_year?: string | null;
           account_status?: AccountStatus;
           updated_at?: string;
         }

@@ -245,3 +245,62 @@ export function pickHighestPrecedenceRole(
     (a, b) => CAMPUS_ROLE_PRECEDENCE[b] - CAMPUS_ROLE_PRECEDENCE[a]
   )[0] ?? null;
 }
+
+export type PasswordStrengthLabel = "Weak" | "Fair" | "Good" | "Strong";
+
+export interface PasswordStrengthResult {
+  readonly score: 1 | 2 | 3 | 4;
+  readonly label: PasswordStrengthLabel;
+  readonly meetsPolicy: boolean;
+  readonly reason?: string;
+}
+
+export function evaluatePasswordStrength(
+  password: string
+): PasswordStrengthResult {
+  if (!password || password.length < 8) {
+    return {
+      score: 1,
+      label: "Weak",
+      meetsPolicy: false,
+      reason: "Password must be at least 8 characters long.",
+    };
+  }
+
+  const hasLower = /[a-z]/.test(password);
+  const hasUpper = /[A-Z]/.test(password);
+  const hasDigit = /\d/.test(password);
+  const hasSymbol = /[^A-Za-z0-9]/.test(password);
+  const varietyCount = [hasLower, hasUpper, hasDigit, hasSymbol].filter(
+    Boolean
+  ).length;
+  const isLong = password.length >= 12;
+
+  let score: 1 | 2 | 3 | 4 = 1;
+  if (varietyCount >= 4 || (varietyCount >= 3 && isLong)) {
+    score = 4;
+  } else if (varietyCount >= 3 || (varietyCount >= 2 && isLong)) {
+    score = 3;
+  } else if (varietyCount >= 2) {
+    score = 2;
+  }
+
+  const meetsPolicy = hasDigit && (hasLower || hasUpper);
+  const label: PasswordStrengthLabel =
+    score === 4
+      ? "Strong"
+      : score === 3
+        ? "Good"
+        : score === 2
+          ? "Fair"
+          : "Weak";
+
+  return {
+    score,
+    label,
+    meetsPolicy,
+    reason: meetsPolicy
+      ? undefined
+      : "Use at least 8 characters including both letters and numbers.",
+  };
+}

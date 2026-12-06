@@ -24,8 +24,13 @@ export {
   assertEligibleIdentity,
   evaluateComplaintReadScope,
   assertSafeInternalRedirect,
+  evaluatePasswordStrength,
   CAMPUS_ROLE_PRECEDENCE,
   pickHighestPrecedenceRole,
+} from "./domain";
+export type {
+  PasswordStrengthLabel,
+  PasswordStrengthResult,
 } from "./domain";
 export {
   ResolveVerifiedIdentityUseCase,
@@ -33,12 +38,20 @@ export {
   SignOutUseCase,
   SignInWithPasswordUseCase,
   InitiateGoogleOAuthUseCase,
+  ListPublicDepartmentsUseCase,
+  RegisterAccountUseCase,
+  RequestPasswordResetUseCase,
   oauthCallbackQuerySchema,
   passwordSignInSchema,
+  registerAccountSchema,
+  forgotPasswordSchema,
 } from "./application";
 export type {
   IdentityRepositoryPort,
   AuthenticatedAuthUser,
   OnboardingOutcome,
+  PublicDepartmentOption,
+  ValidatedRegisterAccountInput,
+  RegistrationOutcome,
   OAuthOnboardingPort,
 } from "./application";

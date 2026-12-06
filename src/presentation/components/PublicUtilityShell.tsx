@@ -36,44 +36,58 @@ export function PublicLandingMobileNav() {
       {open ? (
         <div
           id="public-landing-mobile-menu"
-          className="absolute right-0 top-12 z-50 w-56 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"
+          className="absolute right-0 top-12 z-50 w-60 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl"
         >
           <nav aria-label="Mobile landing navigation" className="flex flex-col space-y-1 text-xs font-medium text-slate-700">
             <a
+              href="#top"
+              onClick={() => setOpen(false)}
+              className="rounded-lg px-3 py-2 transition-colors hover:bg-blue-50 hover:text-blue-700"
+            >
+              Home
+            </a>
+            <a
               href="#how-it-works"
               onClick={() => setOpen(false)}
-              className="rounded-lg px-3 py-2 transition-colors hover:bg-slate-100 hover:text-indigo-900"
+              className="rounded-lg px-3 py-2 transition-colors hover:bg-blue-50 hover:text-blue-700"
             >
               How It Works
             </a>
             <a
-              href="#workspaces"
+              href="#features"
               onClick={() => setOpen(false)}
-              className="rounded-lg px-3 py-2 transition-colors hover:bg-slate-100 hover:text-indigo-900"
+              className="rounded-lg px-3 py-2 transition-colors hover:bg-blue-50 hover:text-blue-700"
             >
-              Workspaces
+              Features
             </a>
             <a
-              href="#security"
+              href="#about"
               onClick={() => setOpen(false)}
-              className="rounded-lg px-3 py-2 transition-colors hover:bg-slate-100 hover:text-indigo-900"
+              className="rounded-lg px-3 py-2 transition-colors hover:bg-blue-50 hover:text-blue-700"
             >
-              Security
+              About
             </a>
-            <Link
-              href="/help"
+            <a
+              href="#contact"
               onClick={() => setOpen(false)}
-              className="rounded-lg px-3 py-2 transition-colors hover:bg-slate-100 hover:text-indigo-900"
+              className="rounded-lg px-3 py-2 transition-colors hover:bg-blue-50 hover:text-blue-700"
             >
-              Help &amp; Support
-            </Link>
-            <div className="border-t border-slate-100 pt-2">
+              Contact
+            </a>
+            <div className="space-y-1.5 border-t border-slate-100 pt-2">
               <Link
                 href="/login"
                 onClick={() => setOpen(false)}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-900 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-950"
+                className="flex w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
               >
-                <span>Sign In</span>
+                Login
+              </Link>
+              <Link
+                href="/register"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+              >
+                <span>Get Started</span>
                 <ArrowRightIcon className="h-3.5 w-3.5" />
               </Link>
             </div>

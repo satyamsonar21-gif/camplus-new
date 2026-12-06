@@ -54,6 +54,168 @@ const PREVIEW_STAGES: readonly PreviewStage[] = [
   },
 ];
 
+export function HeroDashboardPreview() {
+  const radius = 26;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - 0.75);
+
+  return (
+    <motion.div
+      initial={false}
+      whileHover={{ y: -2 }}
+      transition={{ type: "spring", stiffness: 320, damping: 28 }}
+      className="cp-page-enter relative mx-auto w-full max-w-lg"
+    >
+      <div className="rounded-3xl border border-blue-100 bg-white p-5 shadow-2xl shadow-blue-950/10 sm:p-6">
+        {/* Card Top Greeting */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-4">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-700">
+              Live Workspace Preview · Illustrative
+            </p>
+            <h2 className="font-display mt-0.5 text-lg font-bold text-slate-900">
+              Good Morning, Ananya!
+            </h2>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full bg-emerald-500"
+            />
+            Student Portal
+          </span>
+        </div>
+
+        {/* 4 KPI Mini-Cards */}
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3">
+            <p className="text-[11px] font-medium text-slate-500">Total</p>
+            <p className="font-display mt-0.5 text-xl font-extrabold text-slate-900">
+              24
+            </p>
+          </div>
+          <div className="rounded-2xl border border-blue-200/80 bg-blue-50/70 p-3">
+            <p className="text-[11px] font-medium text-blue-700">In Progress</p>
+            <p className="font-display mt-0.5 text-xl font-extrabold text-blue-900">
+              8
+            </p>
+          </div>
+          <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/70 p-3">
+            <p className="text-[11px] font-medium text-emerald-700">Resolved</p>
+            <p className="font-display mt-0.5 text-xl font-extrabold text-emerald-900">
+              14
+            </p>
+          </div>
+          <div className="rounded-2xl border border-rose-200/80 bg-rose-50/70 p-3">
+            <p className="text-[11px] font-medium text-rose-700">Overdue</p>
+            <p className="font-display mt-0.5 text-xl font-extrabold text-rose-900">
+              2
+            </p>
+          </div>
+        </div>
+
+        {/* Recent Activity + 75% Circular Ring */}
+        <div className="mt-4 grid gap-3 sm:grid-cols-12">
+          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3.5 sm:col-span-7">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Recent Activity
+            </p>
+            <ul className="mt-2.5 space-y-2 text-xs">
+              <li className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-2.5 py-2">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-slate-800">
+                    Lab 302 Projector Sync
+                  </p>
+                  <p className="font-mono text-[10px] text-slate-500">
+                    CMP-2026-104
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                  In Progress
+                </span>
+              </li>
+              <li className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-2.5 py-2">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-slate-800">
+                    Hostel Wi-Fi Access Point
+                  </p>
+                  <p className="font-mono text-[10px] text-slate-500">
+                    CMP-2026-101
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                  Assigned
+                </span>
+              </li>
+              <li className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-2.5 py-2">
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-slate-800">
+                    Main Corridor Water Filter
+                  </p>
+                  <p className="font-mono text-[10px] text-slate-500">
+                    CMP-2026-098
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                  Resolved
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-blue-100 bg-gradient-to-br from-[#f4f7fe] to-white p-3.5 text-center sm:col-span-5">
+            <div className="relative inline-flex items-center justify-center">
+              <svg className="h-20 w-20 -rotate-90" viewBox="0 0 64 64" aria-hidden="true">
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={radius}
+                  fill="none"
+                  stroke="#dbeafe"
+                  strokeWidth="6"
+                />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r={radius}
+                  fill="none"
+                  stroke="#2563eb"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={dashOffset}
+                />
+              </svg>
+              <span className="font-display absolute text-sm font-extrabold text-slate-900">
+                75%
+              </span>
+            </div>
+            <p className="mt-2 text-xs font-bold text-slate-900">
+              Resolution Progress
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-600">
+              Verified SLA milestone tracking
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Floating Assignment Status Pill */}
+      <div className="mt-3 flex justify-end sm:-mt-4 sm:mr-4">
+        <div className="inline-flex items-center gap-2 rounded-2xl border border-blue-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-lg shadow-blue-950/10">
+          <span
+            aria-hidden="true"
+            className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-blue-600 text-white"
+          >
+            <FolderCheckIcon className="h-3.5 w-3.5" />
+          </span>
+          <span>Assigned to Maintenance Dept.</span>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
 export function HeroLifecyclePreview() {
   const prefersReducedMotion = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(0);

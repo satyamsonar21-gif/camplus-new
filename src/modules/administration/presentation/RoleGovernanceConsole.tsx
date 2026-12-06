@@ -354,6 +354,68 @@ export function RoleGovernanceConsole({
         emptyTitle="No user profiles registered yet"
       />
 
+      {directory.provisioningRequests.some(
+        (req) => String(req.status) === "pending"
+      ) ? (
+        <section className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50/40 p-5 shadow-xs">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Pending Role Provisioning Requests
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Review pending registration role requests and click Prepare
+              Approval to prefill the assignment form above.
+            </p>
+          </div>
+          <ul className="space-y-2">
+            {directory.provisioningRequests
+              .filter((req) => String(req.status) === "pending")
+              .map((req) => {
+                const reqDeptId = req.department_id
+                  ? String(req.department_id)
+                  : "";
+                const deptMatch = departments.find((d) => d.id === reqDeptId);
+                return (
+                  <li
+                    key={String(req.id)}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200/80 bg-white px-4 py-3 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-semibold text-slate-900">
+                        {String(req.target_email)}
+                      </p>
+                      <p className="text-slate-600">
+                        {deptMatch
+                          ? `${deptMatch.name} (${deptMatch.code})`
+                          : "Institution-wide"}{" "}
+                        &middot; Requested{" "}
+                        {formatUtcToLocal(String(req.created_at))}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!req.target_user_id}
+                      onClick={() => {
+                        if (req.target_user_id) {
+                          setTargetUserId(String(req.target_user_id));
+                        }
+                        if (reqDeptId) {
+                          setDepartmentId(reqDeptId);
+                        }
+                        setRequestId(String(req.id));
+                        setApprovalReference(`REQ-${String(req.id).slice(0, 8).toUpperCase()}`);
+                      }}
+                      className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+                    >
+                      Prepare Approval
+                    </button>
+                  </li>
+                );
+              })}
+          </ul>
+        </section>
+      ) : null}
+
       <ConfirmDialog
         open={Boolean(statusTarget)}
         title={`Update account status to ${statusTarget?.nextStatus ?? ""}?`}

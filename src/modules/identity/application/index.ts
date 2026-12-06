@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { ApplicationError } from "@/shared/application";
+import { CAMPUS_ROLES, type CampusRole } from "@/shared/domain";
 import {
   assertEligibleIdentity,
   assertSafeInternalRedirect,
+  evaluatePasswordStrength,
   type VerifiedIdentityContext,
 } from "../domain";
 
@@ -25,6 +27,33 @@ export interface OnboardingOutcome {
   readonly provisionedRole: string | null;
 }
 
+export interface PublicDepartmentOption {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+}
+
+export interface ValidatedRegisterAccountInput {
+  readonly requestedRole: CampusRole;
+  readonly fullName: string;
+  readonly institutionalCode: string;
+  readonly email: string;
+  readonly departmentId: string;
+  readonly courseProgram: string | null;
+  readonly academicYear: string | null;
+  readonly password: string;
+}
+
+export interface RegistrationOutcome {
+  readonly status: "active" | "pending_approval";
+  readonly roleStatus:
+    | "activated_student_domain"
+    | "activated_preapproved_invite"
+    | "pending_domain_verification"
+    | "pending_admin_approval";
+  readonly message: string;
+}
+
 export interface OAuthOnboardingPort {
   exchangeCodeForVerifiedUser(code: string): Promise<AuthenticatedAuthUser>;
   ensureServerOnboardedProfile(
@@ -36,11 +65,34 @@ export interface OAuthOnboardingPort {
   ): Promise<AuthenticatedAuthUser>;
   getGoogleOAuthStartUrl(redirectTo: string): Promise<string>;
   signOutCurrentSession(): Promise<void>;
+  listActiveDepartments(): Promise<readonly PublicDepartmentOption[]>;
+  registerUserWithOnboarding(
+    input: ValidatedRegisterAccountInput
+  ): Promise<RegistrationOutcome>;
+  requestPasswordReset(email: string, redirectTo: string): Promise<void>;
 }
 
 export const passwordSignInSchema = z.object({
   email: z.string().trim().email(),
   password: z.string().min(6).max(256),
+  selectedRole: z.enum(CAMPUS_ROLES).optional().nullable(),
+  rememberMe: z.boolean().optional(),
+});
+
+export const registerAccountSchema = z.object({
+  requestedRole: z.enum(CAMPUS_ROLES),
+  fullName: z.string().trim().min(2).max(120),
+  institutionalCode: z.string().trim().min(2).max(64),
+  email: z.string().trim().toLowerCase().email().max(255),
+  departmentId: z.string().uuid(),
+  courseProgram: z.string().trim().max(120).optional().nullable(),
+  academicYear: z.string().trim().max(60).optional().nullable(),
+  password: z.string().min(8).max(256),
+  acceptedTerms: z.literal(true),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email().max(255),
 });
 
 export const oauthCallbackQuerySchema = z.object({
@@ -164,6 +216,8 @@ export class SignInWithPasswordUseCase {
 
   async execute(rawInput: unknown): Promise<{
     readonly outcome: OnboardingOutcome;
+    readonly selectedRole: CampusRole | null;
+    readonly rememberMe: boolean;
   }> {
     const parsed = passwordSignInSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -192,7 +246,83 @@ export class SignInWithPasswordUseCase {
       );
     }
 
-    return { outcome };
+    return {
+      outcome,
+      selectedRole: parsed.data.selectedRole ?? null,
+      rememberMe: parsed.data.rememberMe ?? true,
+    };
+  }
+}
+
+export class ListPublicDepartmentsUseCase {
+  constructor(private readonly oauthPort: OAuthOnboardingPort) {}
+
+  async execute(): Promise<readonly PublicDepartmentOption[]> {
+    return this.oauthPort.listActiveDepartments();
+  }
+}
+
+export class RegisterAccountUseCase {
+  constructor(private readonly oauthPort: OAuthOnboardingPort) {}
+
+  async execute(rawInput: unknown): Promise<RegistrationOutcome> {
+    const parsed = registerAccountSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      throw new ApplicationError(
+        "VALIDATION_ERROR",
+        firstIssue?.message ||
+          "Please verify all registration fields and accept the Terms of Service.",
+        422
+      );
+    }
+
+    const strength = evaluatePasswordStrength(parsed.data.password);
+    if (!strength.meetsPolicy) {
+      throw new ApplicationError(
+        "VALIDATION_ERROR",
+        strength.reason ??
+          "Password does not meet institutional security requirements.",
+        422
+      );
+    }
+
+    return this.oauthPort.registerUserWithOnboarding({
+      requestedRole: parsed.data.requestedRole,
+      fullName: parsed.data.fullName,
+      institutionalCode: parsed.data.institutionalCode,
+      email: parsed.data.email,
+      departmentId: parsed.data.departmentId,
+      courseProgram: parsed.data.courseProgram?.trim() || null,
+      academicYear: parsed.data.academicYear?.trim() || null,
+      password: parsed.data.password,
+    });
+  }
+}
+
+export class RequestPasswordResetUseCase {
+  constructor(private readonly oauthPort: OAuthOnboardingPort) {}
+
+  async execute(input: {
+    readonly email: unknown;
+    readonly canonicalOrigin: string;
+  }): Promise<{ readonly message: string }> {
+    const parsed = forgotPasswordSchema.safeParse({ email: input.email });
+    if (!parsed.success) {
+      throw new ApplicationError(
+        "VALIDATION_ERROR",
+        "Please enter a valid institutional email address.",
+        422
+      );
+    }
+
+    const redirectTo = new URL("/login", input.canonicalOrigin).toString();
+    await this.oauthPort.requestPasswordReset(parsed.data.email, redirectTo);
+
+    return {
+      message:
+        "If an account with that email address exists, password reset instructions have been sent.",
+    };
   }
 }
 

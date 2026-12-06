@@ -17,6 +17,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       email?: unknown;
       password?: unknown;
       next?: unknown;
+      selectedRole?: unknown;
+      rememberMe?: unknown;
     };
     const nextPath =
       typeof body?.next === "string" && body.next.trim().length > 0
@@ -24,10 +26,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         : null;
 
     const container = await createAuthCallbackContainer();
-    const { outcome } = await container.signInWithPasswordUseCase.execute({
-      email: body?.email,
-      password: body?.password,
-    });
+    const { outcome, selectedRole, rememberMe } =
+      await container.signInWithPasswordUseCase.execute({
+        email: body?.email,
+        password: body?.password,
+        selectedRole:
+          typeof body?.selectedRole === "string" && body.selectedRole.trim()
+            ? body.selectedRole
+            : undefined,
+        rememberMe:
+          typeof body?.rememberMe === "boolean" ? body.rememberMe : undefined,
+      });
 
     const defaultHome =
       outcome.accountStatus === "active" && outcome.provisionedRole
@@ -43,12 +52,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             defaultHome
           );
 
+    const roleMismatchNotice =
+      outcome.accountStatus === "active" &&
+      selectedRole &&
+      outcome.provisionedRole &&
+      outcome.provisionedRole !== selectedRole
+        ? `Signed in with your verified ${outcome.provisionedRole} role rather than ${selectedRole}. Redirecting to your authorized portal.`
+        : null;
+
     return withSecurityHeaders(
       NextResponse.json(
         {
           accountStatus: outcome.accountStatus,
           provisionedRole: outcome.provisionedRole,
           redirectPath,
+          roleMismatchNotice,
+          rememberMe,
         },
         { status: 200 }
       ),

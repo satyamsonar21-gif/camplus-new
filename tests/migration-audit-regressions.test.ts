@@ -43,10 +43,10 @@ afterEach(() => {
 });
 
 describe("Migration Audit Remediations — SQL AST & Security Invariants", () => {
-  it("parses all 11 migrations with libpg-query and contains zero destructive table/schema drops", async () => {
+  it("parses all 12 migrations with libpg-query and contains zero destructive table/schema drops", async () => {
     const dir = path.join(ROOT, "supabase", "migrations");
     const files = fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-    expect(files).toHaveLength(11);
+    expect(files).toHaveLength(12);
 
     for (const file of files) {
       const sql = readMigration(file);
@@ -843,6 +843,154 @@ describe("Migration Audit Remediations — Infrastructure Adapter Regression Tes
     });
     expect(pendingOutcome.accountStatus).toBe("pending_approval");
     expect(pendingOutcome.provisionedRole).toBeNull();
+  });
+
+  it("SupabaseOAuthOnboardingAdapter.registerUserWithOnboarding activates approved Student domains and keeps Faculty pending with zero self-elevation", async () => {
+    const insertedProfiles: Array<Record<string, unknown>> = [];
+    const insertedRoles: Array<Record<string, unknown>> = [];
+    const insertedProvRequests: Array<Record<string, unknown>> = [];
+    let createdCounter = 0;
+
+    serviceRoleMockState.client = {
+      auth: {
+        admin: {
+          createUser: async ({ email }: { email: string }) => {
+            createdCounter += 1;
+            return {
+              data: { user: { id: `auth-user-${createdCounter}`, email } },
+              error: null,
+            };
+          },
+          deleteUser: async () => ({ error: null }),
+        },
+      },
+      from: (table: string) => {
+        if (table === "departments") {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: "dept-comp", is_active: true },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "user_profiles") {
+          return {
+            select: () => ({
+              ilike: () => ({
+                maybeSingle: async () => ({ data: null, error: null }),
+              }),
+            }),
+            insert: async (row: Record<string, unknown>) => {
+              insertedProfiles.push(row);
+              return { error: null };
+            },
+          };
+        }
+        if (table === "roles") {
+          return {
+            select: async () => ({
+              data: [
+                { id: "role-stu", code: "Student" },
+                { id: "role-fac", code: "Faculty" },
+              ],
+              error: null,
+            }),
+          };
+        }
+        if (table === "approved_identity_domains") {
+          return {
+            select: () => ({
+              eq: (_col: string, domain: string) => ({
+                eq: () => ({
+                  maybeSingle: async () => ({
+                    data:
+                      domain === "rcpit.ac.in"
+                        ? { auto_approve_role_id: "role-stu" }
+                        : null,
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "user_role_assignments") {
+          return {
+            insert: async (row: Record<string, unknown>) => {
+              insertedRoles.push(row);
+              return { error: null };
+            },
+          };
+        }
+        if (table === "role_provisioning_requests") {
+          return {
+            select: () => ({
+              ilike: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    order: () => ({
+                      limit: () => ({
+                        maybeSingle: async () => ({ data: null, error: null }),
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+            insert: (row: Record<string, unknown>) => {
+              insertedProvRequests.push(row);
+              return {
+                select: () => ({
+                  single: async () => ({ data: { id: "req-new-1" }, error: null }),
+                }),
+              };
+            },
+          };
+        }
+        if (table === "admin_audit_history") {
+          return { insert: async () => ({ error: null }) };
+        }
+        throw new Error(`Unexpected table ${table}`);
+      },
+    };
+
+    const adapter = new SupabaseOAuthOnboardingAdapter({} as SupabaseClient<Database>);
+
+    const activeStudent = await adapter.registerUserWithOnboarding({
+      requestedRole: "Student",
+      fullName: "Approved Student",
+      institutionalCode: "STU-1",
+      email: "student@rcpit.ac.in",
+      departmentId: "dept-comp",
+      courseProgram: "B.Tech COMP",
+      academicYear: "Second Year",
+      password: "Password123!",
+    });
+    expect(activeStudent.status).toBe("active");
+    expect(insertedRoles).toHaveLength(1);
+    expect(insertedRoles[0]?.role_id).toBe("role-stu");
+    expect(insertedRoles[0]?.is_bootstrap_student).toBe(true);
+
+    const pendingFaculty = await adapter.registerUserWithOnboarding({
+      requestedRole: "Faculty",
+      fullName: "Faculty Applicant",
+      institutionalCode: "EMP-1",
+      email: "prof@rcpit.ac.in",
+      departmentId: "dept-comp",
+      courseProgram: "Assistant Professor",
+      academicYear: null,
+      password: "Password123!",
+    });
+    expect(pendingFaculty.status).toBe("pending_approval");
+    expect(pendingFaculty.roleStatus).toBe("pending_admin_approval");
+    expect(insertedRoles).toHaveLength(1); // Still 1: ZERO Faculty self-grant
+    expect(insertedProvRequests).toHaveLength(1);
+    expect(insertedProvRequests[0]?.status).toBe("pending");
+    expect(insertedProfiles[1]?.account_status).toBe("pending_approval");
   });
 
   it("001100 AST check: replaces unassigned v_priority_row record with scalar v_resolved_priority in SECURITY INVOKER rpc_submit_complaint", async () => {

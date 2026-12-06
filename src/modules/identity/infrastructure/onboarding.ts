@@ -17,6 +17,9 @@ import type {
   AuthenticatedAuthUser,
   OAuthOnboardingPort,
   OnboardingOutcome,
+  PublicDepartmentOption,
+  RegistrationOutcome,
+  ValidatedRegisterAccountInput,
 } from "../application";
 
 export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
@@ -290,5 +293,401 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
 
   async signOutCurrentSession(): Promise<void> {
     await this.supabase.auth.signOut();
+  }
+
+  async listActiveDepartments(): Promise<readonly PublicDepartmentOption[]> {
+    const admin = createServiceRoleClient();
+    const { data, error } = await admin
+      .from("departments")
+      .select("id, code, name")
+      .eq("is_active", true)
+      .order("name", { ascending: true });
+
+    if (error) {
+      throw mapSupabaseError(error, "Failed to load active departments.");
+    }
+
+    return (data ?? []).map((row) => ({
+      id: row.id,
+      code: row.code,
+      name: row.name,
+    }));
+  }
+
+  async registerUserWithOnboarding(
+    input: ValidatedRegisterAccountInput
+  ): Promise<RegistrationOutcome> {
+    const admin = createServiceRoleClient();
+
+    // 1. Validate department is active before touching auth
+    const { data: deptRow, error: deptErr } = await admin
+      .from("departments")
+      .select("id, is_active")
+      .eq("id", input.departmentId)
+      .maybeSingle();
+
+    if (deptErr) {
+      throw mapSupabaseError(deptErr, "Failed to validate department.");
+    }
+    if (!deptRow || !deptRow.is_active) {
+      throw new ApplicationError(
+        "VALIDATION_ERROR",
+        "Selected department is inactive or does not exist.",
+        422
+      );
+    }
+
+    // 2. Reject duplicate email / institutional code cleanly with 409 Conflict
+    const { data: existingByEmail, error: emailLookupErr } = await admin
+      .from("user_profiles")
+      .select("id")
+      .ilike("email", input.email)
+      .maybeSingle();
+
+    if (emailLookupErr) {
+      throw mapSupabaseError(emailLookupErr, "Failed to check existing email.");
+    }
+    if (existingByEmail) {
+      throw new ApplicationError(
+        "CONFLICT",
+        "An account with this email address is already registered.",
+        409
+      );
+    }
+
+    const { data: existingByCode, error: codeLookupErr } = await admin
+      .from("user_profiles")
+      .select("id")
+      .ilike("institutional_code", input.institutionalCode)
+      .maybeSingle();
+
+    if (codeLookupErr) {
+      throw mapSupabaseError(
+        codeLookupErr,
+        "Failed to check institutional ID uniqueness."
+      );
+    }
+    if (existingByCode) {
+      throw new ApplicationError(
+        "CONFLICT",
+        "This Student ID / Employee ID is already registered to another account.",
+        409
+      );
+    }
+
+    // 3. Create Supabase Auth identity cleanly
+    const { data: createdAuth, error: createAuthErr } =
+      await admin.auth.admin.createUser({
+        email: input.email,
+        password: input.password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: input.fullName,
+          institutional_code: input.institutionalCode,
+        },
+      });
+
+    if (createAuthErr || !createdAuth.user) {
+      const msg = (createAuthErr?.message ?? "").toLowerCase();
+      if (
+        msg.includes("already") ||
+        msg.includes("exists") ||
+        createAuthErr?.status === 422
+      ) {
+        throw new ApplicationError(
+          "CONFLICT",
+          "An account with this email address is already registered.",
+          409
+        );
+      }
+      throw new ApplicationError(
+        "INTERNAL_ERROR",
+        "Unable to create user authentication account.",
+        500
+      );
+    }
+
+    const userId = createdAuth.user.id;
+
+    try {
+      const { data: roleRows, error: rolesErr } = await admin
+        .from("roles")
+        .select("id, code");
+
+      if (rolesErr || !roleRows) {
+        throw mapSupabaseError(
+          rolesErr ?? { message: "Role definitions missing" },
+          "Unable to load institutional role definitions."
+        );
+      }
+
+      const roleIdByCode = new Map<string, string>(
+        roleRows.map((r) => [r.code, r.id])
+      );
+      const requestedRoleId = roleIdByCode.get(input.requestedRole);
+      if (!requestedRoleId) {
+        throw new ApplicationError(
+          "VALIDATION_ERROR",
+          "Requested institutional role is not recognized.",
+          422
+        );
+      }
+
+      // 4A. Controlled Student domain eligibility check (never auto-grants staff/admin roles)
+      if (input.requestedRole === "Student") {
+        const domain = (input.email.split("@")[1] ?? "").trim().toLowerCase();
+        let isEligibleStudentDomain = false;
+
+        if (domain) {
+          const { data: domainMatch, error: domainErr } = await admin
+            .from("approved_identity_domains")
+            .select("auto_approve_role_id")
+            .eq("email_domain", domain)
+            .eq("is_active", true)
+            .maybeSingle();
+
+          if (domainErr) throw mapSupabaseError(domainErr);
+
+          if (
+            domainMatch &&
+            domainMatch.auto_approve_role_id === roleIdByCode.get("Student")
+          ) {
+            isEligibleStudentDomain = true;
+          }
+        }
+
+        const { error: profileErr } = await admin
+          .from("user_profiles")
+          .insert({
+            id: userId,
+            email: input.email,
+            full_name: input.fullName,
+            institutional_code: input.institutionalCode,
+            primary_department_id: input.departmentId,
+            course_program: input.courseProgram,
+            academic_year: input.academicYear,
+            account_status: isEligibleStudentDomain
+              ? "active"
+              : "pending_approval",
+          });
+
+        if (profileErr) {
+          throw mapSupabaseError(
+            profileErr,
+            "Unable to save institutional profile."
+          );
+        }
+
+        if (isEligibleStudentDomain) {
+          const { error: assignErr } = await admin
+            .from("user_role_assignments")
+            .insert({
+              user_id: userId,
+              role_id: requestedRoleId,
+              department_id: null,
+              granted_by: null,
+              is_bootstrap_student: true,
+              approval_reference: `domain:${domain}`,
+            });
+
+          if (assignErr) {
+            throw mapSupabaseError(
+              assignErr,
+              "Unable to activate verified Student role."
+            );
+          }
+
+          return {
+            status: "active",
+            roleStatus: "activated_student_domain",
+            message:
+              "Your Student account has been verified against institutional domain policies and is now active.",
+          };
+        }
+
+        await admin.from("admin_audit_history").insert({
+          actor_id: userId,
+          actor_role_snapshot: "SELF_REGISTRATION",
+          entity_name: "user_profiles",
+          entity_id: userId,
+          action_type: "STUDENT_REGISTRATION_PENDING_DOMAIN",
+          after_snapshot: {
+            email: input.email,
+            department_id: input.departmentId,
+          },
+        });
+
+        return {
+          status: "pending_approval",
+          roleStatus: "pending_domain_verification",
+          message:
+            "Your account was created and saved as pending verification because this email domain is not pre-approved for automatic Student activation.",
+        };
+      }
+
+      // 4B. Privileged role path (Faculty / HOD / Director / Institutional Management):
+      // NEVER self-granted. Activate ONLY when a matching pre-approved request exists.
+      const scopedDepartmentId =
+        input.requestedRole === "Faculty" || input.requestedRole === "HOD"
+          ? input.departmentId
+          : null;
+
+      const { data: approvedInvite, error: inviteErr } = await admin
+        .from("role_provisioning_requests")
+        .select("id, requested_role_id, department_id, reviewed_by")
+        .ilike("target_email", input.email)
+        .eq("requested_role_id", requestedRoleId)
+        .eq("status", "approved")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (inviteErr) {
+        throw mapSupabaseError(
+          inviteErr,
+          "Failed to check pre-approved role provisioning requests."
+        );
+      }
+
+      const departmentMatchesInvite =
+        !approvedInvite?.department_id ||
+        !scopedDepartmentId ||
+        approvedInvite.department_id === scopedDepartmentId;
+
+      if (
+        approvedInvite &&
+        approvedInvite.reviewed_by &&
+        approvedInvite.reviewed_by !== userId &&
+        departmentMatchesInvite
+      ) {
+        const resolvedDept =
+          approvedInvite.department_id ?? scopedDepartmentId ?? input.departmentId;
+
+        const { error: profileErr } = await admin
+          .from("user_profiles")
+          .insert({
+            id: userId,
+            email: input.email,
+            full_name: input.fullName,
+            institutional_code: input.institutionalCode,
+            primary_department_id: resolvedDept,
+            course_program: input.courseProgram,
+            academic_year: input.academicYear,
+            account_status: "active",
+          });
+
+        if (profileErr) {
+          throw mapSupabaseError(
+            profileErr,
+            "Unable to save verified staff profile."
+          );
+        }
+
+        const { error: grantErr } = await admin
+          .from("user_role_assignments")
+          .insert({
+            user_id: userId,
+            role_id: requestedRoleId,
+            department_id: approvedInvite.department_id ?? scopedDepartmentId,
+            granted_by: approvedInvite.reviewed_by,
+            is_bootstrap_student: false,
+            approval_reference: `invite:${approvedInvite.id}`,
+          });
+
+        if (grantErr) {
+          throw mapSupabaseError(
+            grantErr,
+            "Unable to bind pre-approved institutional role."
+          );
+        }
+
+        await admin
+          .from("role_provisioning_requests")
+          .update({ status: "consumed", target_user_id: userId })
+          .eq("id", approvedInvite.id);
+
+        return {
+          status: "active",
+          roleStatus: "activated_preapproved_invite",
+          message: `Your ${input.requestedRole} account matched institutional pre-approval and is active.`,
+        };
+      }
+
+      // No pre-approved invite: enforce pending_approval + zero active role assignments
+      const { error: pendingProfileErr } = await admin
+        .from("user_profiles")
+        .insert({
+          id: userId,
+          email: input.email,
+          full_name: input.fullName,
+          institutional_code: input.institutionalCode,
+          primary_department_id: input.departmentId,
+          course_program: input.courseProgram,
+          academic_year: input.academicYear,
+          account_status: "pending_approval",
+        });
+
+      if (pendingProfileErr) {
+        throw mapSupabaseError(
+          pendingProfileErr,
+          "Unable to save pending institutional profile."
+        );
+      }
+
+      const { data: reqRow, error: reqInsertErr } = await admin
+        .from("role_provisioning_requests")
+        .insert({
+          target_email: input.email,
+          target_user_id: userId,
+          requested_role_id: requestedRoleId,
+          department_id: scopedDepartmentId,
+          status: "pending",
+          requested_by: userId,
+          review_note:
+            "Self-registered via /register portal; awaiting Institutional Management verification.",
+        })
+        .select("id")
+        .single();
+
+      if (reqInsertErr || !reqRow) {
+        throw mapSupabaseError(
+          reqInsertErr ?? { message: "Role request failed" },
+          "Unable to queue institutional role verification request."
+        );
+      }
+
+      await admin.from("admin_audit_history").insert({
+        actor_id: userId,
+        actor_role_snapshot: "SELF_REGISTRATION",
+        entity_name: "role_provisioning_requests",
+        entity_id: reqRow.id,
+        action_type: "PRIVILEGED_REGISTRATION_REQUESTED",
+        after_snapshot: {
+          target_email: input.email,
+          requested_role: input.requestedRole,
+          department_id: scopedDepartmentId,
+        },
+      });
+
+      return {
+        status: "pending_approval",
+        roleStatus: "pending_admin_approval",
+        message: `Your account has been submitted for Institutional Management review before ${input.requestedRole} portal access is activated.`,
+      };
+    } catch (err) {
+      // Atomic cleanup: remove newly created Auth user if DB profile/provisioning fails
+      await admin.auth.admin.deleteUser(userId).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  async requestPasswordReset(email: string, redirectTo: string): Promise<void> {
+    try {
+      await this.supabase.auth.resetPasswordForEmail(email.toLowerCase(), {
+        redirectTo,
+      });
+    } catch {
+      // Suppress lookup/delivery errors to prevent account enumeration
+    }
   }
 }

@@ -18,6 +18,9 @@ import { assertValidCronSecret } from "../cron-auth";
 import {
   CompleteOAuthCallbackUseCase,
   InitiateGoogleOAuthUseCase,
+  ListPublicDepartmentsUseCase,
+  RegisterAccountUseCase,
+  RequestPasswordResetUseCase,
   ResolveVerifiedIdentityUseCase,
   SignInWithPasswordUseCase,
   SignOutUseCase,
@@ -216,6 +219,13 @@ export async function createAuthCallbackContainer(
       onboardingAdapter
     ),
     signOutUseCase: new SignOutUseCase(onboardingAdapter),
+    listPublicDepartmentsUseCase: new ListPublicDepartmentsUseCase(
+      onboardingAdapter
+    ),
+    registerAccountUseCase: new RegisterAccountUseCase(onboardingAdapter),
+    requestPasswordResetUseCase: new RequestPasswordResetUseCase(
+      onboardingAdapter
+    ),
   };
 }
 
