@@ -3,16 +3,22 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useMemo, useState, type FormEvent } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   AlertBanner,
   AttachmentUploader,
+  CheckIcon,
   ConfirmDialog,
+  CopyIcon,
+  LifecycleStepper,
+  LockIcon,
   PriorityBadge,
   StatusBadge,
   extractSafeApiError,
   formatBytes,
   formatUtcToLocal,
   getRoleHomePath,
+  useToast,
 } from "@/presentation";
 import type { CampusRole } from "@/shared/domain";
 import type { RedactedComplaintDetailDto } from "../domain";
@@ -40,7 +46,10 @@ export function ComplaintDetailWorkspace({
   assignableHandlers = [],
 }: ComplaintDetailWorkspaceProps) {
   const router = useRouter();
+  const prefersReducedMotion = useReducedMotion();
+  const { pushToast } = useToast();
   const [detail, setDetail] = useState<RedactedComplaintDetailDto>(initialDetail);
+  const [copiedTrackingRef, setCopiedTrackingRef] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -172,6 +181,11 @@ export function ComplaintDetailWorkspace({
         return false;
       }
       setSuccessMessage(successMsg);
+      pushToast({
+        variant: "success",
+        title: successMsg,
+        description: `${detail.trackingRef}`,
+      });
       await refreshDetail();
       return true;
     } catch {
@@ -333,13 +347,44 @@ export function ComplaintDetailWorkspace({
       ) : null}
 
       {/* Core Metadata */}
-      <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs">
+      <section className="cp-card-elevated rounded-2xl border border-slate-200/90 bg-white p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="font-mono text-xs font-semibold text-indigo-800">
-              {detail.trackingRef}
-            </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-mono text-xs font-semibold text-indigo-800">
+                {detail.trackingRef}
+              </p>
+              <button
+                type="button"
+                aria-label="Copy tracking reference"
+                onClick={async () => {
+                  if (typeof navigator !== "undefined" && navigator.clipboard) {
+                    await navigator.clipboard.writeText(detail.trackingRef).catch(() => undefined);
+                  }
+                  setCopiedTrackingRef(true);
+                  pushToast({
+                    variant: "info",
+                    title: "Tracking reference copied",
+                    description: detail.trackingRef,
+                    durationMs: 2600,
+                  });
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700 transition-colors hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-900"
+              >
+                {copiedTrackingRef ? (
+                  <>
+                    <CheckIcon className="h-3 w-3 text-emerald-700" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <CopyIcon className="h-3 w-3 text-slate-500" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </div>
+            <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-slate-900">
               {detail.title}
             </h1>
           </div>
@@ -347,6 +392,14 @@ export function ComplaintDetailWorkspace({
             <StatusBadge status={detail.status} />
             <PriorityBadge priority={detail.priority} />
           </div>
+        </div>
+
+        <div className="mt-5">
+          <LifecycleStepper
+            status={detail.status}
+            escalationLevel={detail.escalationLevel}
+            timelineStatuses={detail.timeline.map((evt) => evt.toStatus)}
+          />
         </div>
 
         <dl className="mt-5 grid gap-4 border-t border-slate-100 pt-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
@@ -886,33 +939,50 @@ export function ComplaintDetailWorkspace({
                 (msg) =>
                   !isStudent || msg.visibility === "complainant_and_handlers"
               )
-              .map((msg) => (
-                <li
-                  key={msg.id}
-                  className={`rounded-xl border p-4 text-sm transition-colors ${
-                    msg.visibility === "handlers_only"
-                      ? "border-amber-300 bg-amber-50/70"
-                      : "border-slate-200 bg-slate-50/80"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-slate-800">
-                      {msg.authorRole}
-                      {!isStudent && msg.visibility === "handlers_only" ? (
-                        <span className="ml-2 rounded bg-amber-200 px-1.5 py-0.5 text-[11px] font-semibold text-amber-950">
-                          Handlers only
+              .map((msg) => {
+                const isConfidentialNote =
+                  !isStudent && msg.visibility === "handlers_only";
+                return (
+                  <li
+                    key={msg.id}
+                    className={`rounded-xl border p-4 text-sm transition-colors ${
+                      isConfidentialNote
+                        ? "border-amber-300 border-l-4 border-l-amber-600 bg-amber-50/80 shadow-2xs"
+                        : "border-slate-200 bg-slate-50/80"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                            isConfidentialNote
+                              ? "bg-amber-200 text-amber-950"
+                              : "bg-indigo-100 text-indigo-900"
+                          }`}
+                        >
+                          {msg.authorRole.slice(0, 1).toUpperCase()}
                         </span>
-                      ) : null}
-                    </span>
-                    <span className="text-slate-500">
-                      {formatUtcToLocal(msg.createdAt)}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 whitespace-pre-wrap text-slate-800">
-                    {msg.body}
-                  </p>
-                </li>
-              ))}
+                        <span className="font-semibold text-slate-900">
+                          {msg.authorRole}
+                        </span>
+                        {isConfidentialNote ? (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-950">
+                            <LockIcon className="h-3 w-3" />
+                            Confidential Internal Note &middot; Handlers only
+                          </span>
+                        ) : null}
+                      </div>
+                      <span className="text-slate-500">
+                        {formatUtcToLocal(msg.createdAt)}
+                      </span>
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap text-slate-800">
+                      {msg.body}
+                    </p>
+                  </li>
+                );
+              })}
           </ul>
         )}
 
@@ -989,16 +1059,23 @@ export function ComplaintDetailWorkspace({
         {detail.timeline.length === 0 ? (
           <p className="text-sm text-slate-600">No timeline events yet.</p>
         ) : (
-          <ol className="relative space-y-4 border-l-2 border-slate-200 pl-6">
+          <ol className="relative space-y-4 border-l-2 border-indigo-200/80 pl-6">
             {detail.timeline.map((event, idx) => {
               const showInternalStyle = !isStudent && event.isInternal;
               return (
-                <li
+                <motion.li
                   key={event.id}
-                  style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
-                  className={`cp-stagger-item relative rounded-xl border px-4 py-3 text-sm transition-colors ${
+                  initial={prefersReducedMotion ? false : { opacity: 0, x: -6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{
+                    type: "spring",
+                    stiffness: 340,
+                    damping: 30,
+                    delay: Math.min(idx, 8) * 0.035,
+                  }}
+                  className={`relative rounded-xl border px-4 py-3 text-sm transition-colors ${
                     showInternalStyle
-                      ? "border-amber-300 bg-amber-50/50"
+                      ? "border-amber-300 border-l-4 border-l-amber-600 bg-amber-50/75"
                       : "border-slate-200 bg-white hover:border-indigo-200"
                   }`}
                 >
@@ -1012,13 +1089,24 @@ export function ComplaintDetailWorkspace({
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+                          showInternalStyle
+                            ? "bg-amber-200 text-amber-950"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {event.actorRole.slice(0, 1).toUpperCase()}
+                      </span>
                       <span className="font-semibold text-slate-900">
                         {event.actionType}
                       </span>
                       <span className="text-slate-600">by {event.actorRole}</span>
                       {showInternalStyle ? (
-                        <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-950">
-                          Internal
+                        <span className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-950">
+                          <LockIcon className="h-3 w-3" />
+                          Confidential Internal Note
                         </span>
                       ) : null}
                     </div>
@@ -1028,7 +1116,7 @@ export function ComplaintDetailWorkspace({
                   </div>
 
                   {event.fromStatus || event.toStatus ? (
-                    <p className="mt-1 text-xs text-slate-600">
+                    <p className="mt-1.5 text-xs text-slate-600">
                       Transition:{" "}
                       <strong>{event.fromStatus ?? "New"}</strong> &rarr;{" "}
                       <strong>{event.toStatus ?? "Same"}</strong>
@@ -1036,9 +1124,9 @@ export function ComplaintDetailWorkspace({
                   ) : null}
 
                   {event.summary ? (
-                    <p className="mt-1 text-slate-700">{event.summary}</p>
+                    <p className="mt-1.5 text-slate-700">{event.summary}</p>
                   ) : null}
-                </li>
+                </motion.li>
               );
             })}
           </ol>

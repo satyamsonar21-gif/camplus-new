@@ -202,11 +202,19 @@ export function ComplaintQueueView({
     },
   ];
 
+  const activeFilterCount = [
+    search.trim(),
+    status,
+    priority,
+    departmentFilter,
+    categoryFilter,
+  ].filter(Boolean).length;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
             {heading}
           </h1>
           <p className="mt-1 text-sm text-slate-600">{description}</p>
@@ -214,7 +222,7 @@ export function ComplaintQueueView({
         {primaryAction ? (
           <Link
             href={primaryAction.href}
-            className="rounded-xl bg-indigo-800 px-4 py-2 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-900 hover:shadow-md"
+            className="rounded-xl bg-indigo-800 px-4 py-2 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-indigo-900 hover:shadow-md active:scale-[0.98]"
           >
             {primaryAction.label}
           </Link>
@@ -227,7 +235,7 @@ export function ComplaintQueueView({
           e.preventDefault();
           void fetchComplaints(1);
         }}
-        className="grid gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-6"
+        className="cp-card-elevated grid gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6"
       >
         <div className="lg:col-span-2">
           <label
@@ -352,22 +360,29 @@ export function ComplaintQueueView({
           </div>
         ) : null}
 
-        <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-6">
-          <button
-            type="submit"
-            disabled={loading}
-            className="rounded-xl bg-indigo-900 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-950 disabled:opacity-50"
-          >
-            {loading ? "Applying..." : "Apply filters"}
-          </button>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={handleResetFilters}
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-          >
-            Reset
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2 lg:col-span-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="submit"
+              disabled={loading}
+              className="rounded-xl bg-indigo-900 px-4 py-2 text-xs font-semibold text-white transition-all hover:bg-indigo-950 active:scale-[0.98] disabled:opacity-50"
+            >
+              {loading ? "Applying..." : "Apply filters"}
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleResetFilters}
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98]"
+            >
+              Reset
+            </button>
+          </div>
+          {activeFilterCount > 0 ? (
+            <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-900">
+              {activeFilterCount} filter{activeFilterCount === 1 ? "" : "s"} active
+            </span>
+          ) : null}
         </div>
       </form>
 

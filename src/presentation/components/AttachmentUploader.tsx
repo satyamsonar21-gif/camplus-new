@@ -1,8 +1,11 @@
 "use client";
 
 import { useId, useState, type DragEvent } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { formatBytes } from "../formatting";
 import { AlertBanner, extractSafeApiError } from "./AlertBanner";
+import { CheckIcon, UploadCloudIcon } from "./Icons";
+import { useToast } from "./ToastProvider";
 
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg",
@@ -41,6 +44,8 @@ export function AttachmentUploader({
   onUploaded,
 }: AttachmentUploaderProps) {
   const inputId = useId();
+  const prefersReducedMotion = useReducedMotion();
+  const { pushToast } = useToast();
   const [items, setItems] = useState<readonly UploadItemState[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -154,6 +159,11 @@ export function AttachmentUploader({
               it.localId === localId ? { ...it, status: "verified" } : it
             )
           );
+          pushToast({
+            variant: "success",
+            title: "Attachment verified",
+            description: `${file.name} (${formatBytes(file.size)}) passed signature inspection.`,
+          });
           onUploaded?.({
             attachmentId,
             filename: file.name,
@@ -198,23 +208,41 @@ export function AttachmentUploader({
   }
 
   return (
-    <div
+    <motion.div
+      animate={
+        dragActive && !prefersReducedMotion
+          ? { scale: 1.01 }
+          : { scale: 1 }
+      }
+      transition={{ type: "spring", stiffness: 400, damping: 30 }}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`space-y-3 rounded-xl border-2 border-dashed p-4 transition-all duration-200 ${
+      className={`space-y-3 rounded-2xl border-2 border-dashed p-4 transition-colors duration-200 ${
         dragActive
-          ? "scale-[1.01] border-indigo-600 bg-indigo-50/60 shadow-sm"
+          ? "border-indigo-600 bg-indigo-50/75 shadow-sm ring-4 ring-indigo-500/10"
           : "border-slate-300 bg-slate-50/70 hover:border-indigo-300"
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label
           htmlFor={inputId}
-          className="text-sm font-semibold text-slate-900"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900"
         >
-          Supporting Evidence (JPEG, PNG, PDF &mdash; max 5 MiB,{" "}
-          {remainingSlots} remaining)
+          <span
+            aria-hidden="true"
+            className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors ${
+              dragActive
+                ? "border-indigo-300 bg-indigo-600 text-white"
+                : "border-slate-200 bg-white text-indigo-800"
+            }`}
+          >
+            <UploadCloudIcon className="h-4 w-4" />
+          </span>
+          <span>
+            Supporting Evidence (JPEG, PNG, PDF &mdash; max 5 MiB,{" "}
+            {remainingSlots} remaining)
+          </span>
         </label>
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
           <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-slate-700">
@@ -257,55 +285,66 @@ export function AttachmentUploader({
 
       {items.length > 0 ? (
         <ul className="space-y-2 text-xs" aria-live="polite">
-          {items.map((item) => {
-            const progressWidth =
-              item.status === "uploading"
-                ? "w-1/2 bg-indigo-600"
-                : item.status === "verifying"
-                  ? "w-4/5 bg-amber-500"
-                  : item.status === "verified"
-                    ? "w-full bg-emerald-600"
-                    : "w-full bg-rose-600";
-            return (
-              <li
-                key={item.localId}
-                className="cp-fade-in overflow-hidden rounded-lg border border-slate-200 bg-white px-3 py-2.5 shadow-2xs"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium text-slate-900">
-                    {item.filename} ({formatBytes(item.byteSize)})
-                  </span>
-                  <span
-                    className={
-                      item.status === "verified"
-                        ? "font-semibold text-emerald-700"
-                        : item.status === "error"
-                          ? "font-semibold text-rose-700"
-                          : "font-semibold text-indigo-800"
-                    }
-                  >
-                    {item.status === "uploading"
-                      ? "Uploading..."
-                      : item.status === "verifying"
-                        ? "Verifying signature..."
-                        : item.status === "verified"
-                          ? "Verified"
-                          : (item.error ?? "Failed")}
-                  </span>
-                </div>
-                <div
-                  aria-hidden="true"
-                  className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+          <AnimatePresence initial={false}>
+            {items.map((item) => {
+              const progressWidth =
+                item.status === "uploading"
+                  ? "w-1/2 bg-indigo-600"
+                  : item.status === "verifying"
+                    ? "w-4/5 bg-amber-500"
+                    : item.status === "verified"
+                      ? "w-full bg-emerald-600"
+                      : "w-full bg-rose-600";
+              return (
+                <motion.li
+                  key={item.localId}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+                  transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                  className="overflow-hidden rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-2xs"
                 >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium text-slate-900">
+                      {item.filename} ({formatBytes(item.byteSize)})
+                    </span>
+                    <span
+                      className={
+                        item.status === "verified"
+                          ? "inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800"
+                          : item.status === "error"
+                            ? "font-semibold text-rose-700"
+                            : "font-semibold text-indigo-800"
+                      }
+                    >
+                      {item.status === "verified" ? (
+                        <CheckIcon className="h-3 w-3" />
+                      ) : null}
+                      <span>
+                        {item.status === "uploading"
+                          ? "Uploading..."
+                          : item.status === "verifying"
+                            ? "Verifying signature..."
+                            : item.status === "verified"
+                              ? "Verified"
+                              : (item.error ?? "Failed")}
+                      </span>
+                    </span>
+                  </div>
                   <div
-                    className={`h-full rounded-full transition-all duration-300 ${progressWidth}`}
-                  />
-                </div>
-              </li>
-            );
-          })}
+                    aria-hidden="true"
+                    className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${progressWidth}`}
+                    />
+                  </div>
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
         </ul>
       ) : null}
-    </div>
+    </motion.div>
   );
 }

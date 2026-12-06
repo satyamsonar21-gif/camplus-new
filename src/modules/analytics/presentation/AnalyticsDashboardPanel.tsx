@@ -6,6 +6,7 @@ import {
   DataTable,
   KpiCard,
   extractSafeApiError,
+  useToast,
   type DataTableColumn,
 } from "@/presentation";
 import type { RoleDashboardSummaryDto } from "../application";
@@ -24,6 +25,7 @@ export function AnalyticsDashboardPanel({
   subtitle,
   canExport = false,
 }: AnalyticsDashboardPanelProps) {
+  const { pushToast } = useToast();
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportingFormat, setExportingFormat] = useState<"csv" | "json" | null>(
     null
@@ -56,6 +58,11 @@ export function AnalyticsDashboardPanel({
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
+      pushToast({
+        variant: "success",
+        title: `Analytics report exported (${format.toUpperCase()})`,
+        description: `Saved campus-plus-analytics.${format}`,
+      });
     } catch (err) {
       setExportError(
         err instanceof Error ? err.message : "Unable to export report."

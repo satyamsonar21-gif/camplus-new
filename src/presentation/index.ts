@@ -1,5 +1,26 @@
 export * from "./formatting";
 export {
+  getRoleTheme,
+  type RoleThemeTokens,
+} from "./theme/role-theme";
+export {
+  MotionProvider,
+  ScrollReveal,
+  TactileCard,
+  TACTILE_SPRING,
+  SMOOTH_SPRING,
+  type ScrollRevealProps,
+  type TactileCardProps,
+} from "./components/MotionPrimitives";
+export {
+  ToastProvider,
+  useToast,
+  type ToastAction,
+  type ToastContextValue,
+  type ToastOptions,
+  type ToastVariant,
+} from "./components/ToastProvider";
+export {
   AlertBanner,
   extractSafeApiError,
   type AlertBannerProps,
@@ -7,6 +28,10 @@ export {
 } from "./components/AlertBanner";
 export { StatusBadge, PriorityBadge } from "./components/StatusBadge";
 export { KpiCard, type KpiCardProps, type KpiTone } from "./components/KpiCard";
+export {
+  LifecycleStepper,
+  type LifecycleStepperProps,
+} from "./components/LifecycleStepper";
 export {
   DataTable,
   type DataTableColumn,
@@ -34,8 +59,10 @@ export {
   BellIcon,
   BuildingIcon,
   CheckCircleIcon,
+  CheckIcon,
   ClipboardCheckIcon,
   ClockIcon,
+  CopyIcon,
   EyeIcon,
   EyeOffIcon,
   FilePlusIcon,
@@ -48,6 +75,8 @@ export {
   PortalNavIcon,
   ShieldCheckIcon,
   SlidersIcon,
+  SparklesIcon,
+  UploadCloudIcon,
   UsersIcon,
   XIcon,
   type IconProps,
@@ -60,3 +89,9 @@ export {
   type PageTransitionProps,
   type RouteProgressBarProps,
 } from "./components/PageTransition";
+export {
+  HeroLifecyclePreview,
+  LandingFeatureCard,
+  LandingWorkspaceCard,
+  LandingSecurityCard,
+} from "./components/LandingMotion";

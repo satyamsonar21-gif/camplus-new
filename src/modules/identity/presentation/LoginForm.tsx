@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
+import { motion } from "framer-motion";
 import {
   AlertBanner,
   EyeIcon,
@@ -122,7 +123,7 @@ export function LoginForm({ nextPath, oauthError }: LoginFormProps) {
             onChange={(e) => setEmail(e.target.value)}
             placeholder="name@campus.edu"
             disabled={submitting}
-            className="mt-1.5 block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 shadow-2xs transition-colors placeholder:text-slate-400 focus:border-indigo-700 focus:outline-none disabled:bg-slate-100"
+            className="mt-1.5 block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 shadow-2xs transition-all duration-150 placeholder:text-slate-400 focus:border-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 disabled:bg-slate-100"
           />
         </div>
 
@@ -144,7 +145,7 @@ export function LoginForm({ nextPath, oauthError }: LoginFormProps) {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter your password"
               disabled={submitting}
-              className="block h-11 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-11 text-sm text-slate-900 shadow-2xs transition-colors placeholder:text-slate-400 focus:border-indigo-700 focus:outline-none disabled:bg-slate-100"
+              className="block h-11 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-11 text-sm text-slate-900 shadow-2xs transition-all duration-150 placeholder:text-slate-400 focus:border-indigo-700 focus:outline-none focus:ring-4 focus:ring-indigo-500/15 disabled:bg-slate-100"
             />
             <button
               type="button"
@@ -163,10 +164,13 @@ export function LoginForm({ nextPath, oauthError }: LoginFormProps) {
           </div>
         </div>
 
-        <button
+        <motion.button
           type="submit"
           disabled={submitting}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-900 px-4 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:bg-indigo-950 hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-60"
+          whileHover={submitting ? undefined : { y: -1 }}
+          whileTap={submitting ? undefined : { scale: 0.985 }}
+          transition={{ type: "spring", stiffness: 420, damping: 32 }}
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-indigo-900 px-4 text-sm font-semibold text-white shadow-xs transition-colors duration-150 hover:bg-indigo-950 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? (
             <span
@@ -175,7 +179,7 @@ export function LoginForm({ nextPath, oauthError }: LoginFormProps) {
             />
           ) : null}
           <span>{submitting ? "Signing in..." : "Sign in with Email"}</span>
-        </button>
+        </motion.button>
       </form>
 
       <div className="relative">

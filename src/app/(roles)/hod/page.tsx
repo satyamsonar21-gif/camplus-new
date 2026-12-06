@@ -38,6 +38,7 @@ export default async function HodDashboardPage() {
           label="Open / In Review"
           value={summary.openCount ?? supLabel}
           tone="accent"
+          roleAccent="HOD"
           icon={<ClockIcon className="h-4 w-4" />}
         />
         <KpiCard

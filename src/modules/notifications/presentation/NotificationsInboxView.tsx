@@ -7,6 +7,7 @@ import {
   DataTable,
   extractSafeApiError,
   formatUtcToLocal,
+  useToast,
   type DataTableColumn,
 } from "@/presentation";
 import type { PaginatedResult } from "@/shared/application";
@@ -21,6 +22,7 @@ export function NotificationsInboxView({
   complaintDetailBasePath,
   initialData,
 }: NotificationsInboxViewProps) {
+  const { pushToast } = useToast();
   const [data, setData] = useState<PaginatedResult<NotificationItemDto>>(
     initialData
   );
@@ -74,6 +76,10 @@ export function NotificationsInboxView({
             : item
         ),
       }));
+      pushToast({
+        variant: "info",
+        title: "Notification marked as read",
+      });
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Unable to mark notification read."

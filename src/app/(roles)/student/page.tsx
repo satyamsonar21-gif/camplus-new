@@ -56,6 +56,7 @@ export default async function StudentDashboardPage() {
           label="Open / In Progress"
           value={summary.openCount}
           tone="accent"
+          roleAccent="Student"
           icon={<ClockIcon className="h-4 w-4" />}
         />
         <KpiCard

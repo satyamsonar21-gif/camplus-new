@@ -13,7 +13,11 @@ import {
   ClockIcon,
   FilePlusIcon,
   FolderCheckIcon,
+  HeroLifecyclePreview,
   InboxStackIcon,
+  LandingFeatureCard,
+  LandingSecurityCard,
+  LandingWorkspaceCard,
   LockIcon,
   ShieldCheckIcon,
   SlidersIcon,
@@ -127,14 +131,6 @@ const SECURITY_PILLARS = [
       "Every complaint transition and administrative change writes append-only audit records with DELETE and TRUNCATE blocked at the database layer.",
     Icon: ClipboardCheckIcon,
   },
-] as const;
-
-const SAMPLE_TIMELINE = [
-  { status: "Submitted", tone: "bg-sky-500/20 text-sky-100 border-sky-400/30", note: "Tracking reference & SLA due clock initialized" },
-  { status: "Assigned", tone: "bg-indigo-500/25 text-indigo-100 border-indigo-400/30", note: "Routed by Department HOD to Faculty handler" },
-  { status: "In progress", tone: "bg-amber-500/20 text-amber-100 border-amber-400/30", note: "Investigation active · Internal handler note protected" },
-  { status: "Resolved", tone: "bg-emerald-500/20 text-emerald-100 border-emerald-400/30", note: "Resolution summary published for student verification" },
-  { status: "Closed", tone: "bg-slate-500/30 text-slate-100 border-slate-400/30", note: "Permanently locked · Recurrence link enabled" },
 ] as const;
 
 export default async function HomePage() {
@@ -301,78 +297,9 @@ export default async function HomePage() {
               </dl>
             </div>
 
-            {/* Right Column: Illustrative Complaint Lifecycle Preview Card */}
-            <div className="cp-stagger-item lg:col-span-5">
-              <div className="cp-dark-mesh relative overflow-hidden rounded-3xl border border-indigo-950/80 bg-gradient-to-br from-slate-950 via-indigo-950 to-indigo-900 p-6 text-white shadow-2xl sm:p-7">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 pb-4">
-                  <div>
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/30 bg-teal-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-teal-200">
-                      <span
-                        aria-hidden="true"
-                        className="h-1.5 w-1.5 animate-pulse rounded-full bg-teal-300"
-                      />
-                      Illustrative Preview
-                    </span>
-                    <p className="mt-2 font-mono text-xs text-indigo-200">
-                      CMP-YEAR-SAMPLE · Lab &amp; Infrastructure
-                    </p>
-                  </div>
-                  <div className="rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-right">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-indigo-200">
-                      SLA Tracker
-                    </p>
-                    <p className="text-xs font-bold text-white">
-                      Business-Hours Active
-                    </p>
-                  </div>
-                </div>
-
-                <h2 className="mt-4 text-base font-semibold text-white">
-                  9-State Governed Case Lifecycle
-                </h2>
-
-                <ol className="mt-4 space-y-2.5">
-                  {SAMPLE_TIMELINE.map((stage, idx) => (
-                    <li
-                      key={stage.status}
-                      className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-3 backdrop-blur-xs"
-                    >
-                      <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/15 font-mono text-[11px] font-bold text-white">
-                        {idx + 1}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span
-                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${stage.tone}`}
-                          >
-                            {stage.status}
-                          </span>
-                          {idx === 2 ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-200">
-                              <LockIcon className="h-3 w-3" />
-                              Handlers only
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="mt-1 text-xs text-indigo-100/85">
-                          {stage.note}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-3.5 text-[11px] text-indigo-200">
-                  <span className="inline-flex items-center gap-1.5">
-                    <FolderCheckIcon className="h-3.5 w-3.5 text-teal-300" />
-                    Private verified evidence
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <ShieldCheckIcon className="h-3.5 w-3.5 text-indigo-300" />
-                    Illustrative workflow sample
-                  </span>
-                </div>
-              </div>
+            {/* Right Column: Interactive Illustrative Complaint Lifecycle Card */}
+            <div className="lg:col-span-5">
+              <HeroLifecyclePreview />
             </div>
           </div>
         </section>
@@ -400,28 +327,14 @@ export default async function HomePage() {
             {WORKFLOW_STEPS.map((item, idx) => {
               const StepIcon = item.Icon;
               return (
-                <article
+                <LandingFeatureCard
                   key={item.step}
-                  style={{ animationDelay: `${idx * 60}ms` }}
-                  className="cp-stagger-item relative flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-800 ring-1 ring-indigo-100">
-                        <StepIcon className="h-5 w-5" />
-                      </span>
-                      <span className="font-mono text-xs font-bold text-slate-400">
-                        STEP {item.step}
-                      </span>
-                    </div>
-                    <h3 className="mt-4 text-base font-bold text-slate-900">
-                      {item.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                      {item.description}
-                    </p>
-                  </div>
-                </article>
+                  index={idx}
+                  step={item.step}
+                  title={item.title}
+                  description={item.description}
+                  icon={<StepIcon className="h-5 w-5" />}
+                />
               );
             })}
           </div>
@@ -456,33 +369,19 @@ export default async function HomePage() {
             </div>
 
             <div className="mt-10 grid gap-5 lg:grid-cols-6">
-              {ROLE_WORKSPACES.map((ws) => {
+              {ROLE_WORKSPACES.map((ws, idx) => {
                 const WsIcon = ws.Icon;
                 return (
-                  <article
+                  <LandingWorkspaceCard
                     key={ws.role}
-                    className={`flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-slate-50/70 p-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-white hover:shadow-md ${ws.spanClass}`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-900 text-white shadow-2xs">
-                          <WsIcon className="h-5 w-5" />
-                        </span>
-                        <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-900">
-                          {ws.badge}
-                        </span>
-                      </div>
-                      <h3 className="mt-4 text-lg font-bold text-slate-900">
-                        {ws.role}
-                      </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                        {ws.description}
-                      </p>
-                    </div>
-                    <p className="mt-5 border-t border-slate-200/80 pt-3 text-xs font-semibold text-indigo-800">
-                      Primary Action: {ws.primaryAction}
-                    </p>
-                  </article>
+                    index={idx}
+                    role={ws.role}
+                    badge={ws.badge}
+                    description={ws.description}
+                    primaryAction={ws.primaryAction}
+                    spanClass={ws.spanClass}
+                    icon={<WsIcon className="h-5 w-5" />}
+                  />
                 );
               })}
             </div>
@@ -510,23 +409,16 @@ export default async function HomePage() {
             </div>
 
             <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {SECURITY_PILLARS.map((pillar) => {
+              {SECURITY_PILLARS.map((pillar, idx) => {
                 const PillarIcon = pillar.Icon;
                 return (
-                  <article
+                  <LandingSecurityCard
                     key={pillar.title}
-                    className="rounded-2xl border border-white/15 bg-white/5 p-5 backdrop-blur-xs"
-                  >
-                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 text-teal-300">
-                      <PillarIcon className="h-5 w-5" />
-                    </span>
-                    <h3 className="mt-3.5 text-sm font-bold text-white">
-                      {pillar.title}
-                    </h3>
-                    <p className="mt-1.5 text-xs leading-relaxed text-indigo-100/80">
-                      {pillar.detail}
-                    </p>
-                  </article>
+                    index={idx}
+                    title={pillar.title}
+                    detail={pillar.detail}
+                    icon={<PillarIcon className="h-5 w-5" />}
+                  />
                 );
               })}
             </div>

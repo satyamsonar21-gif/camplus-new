@@ -66,6 +66,8 @@ export default async function ManagementDashboardPage() {
           label="Aggregated Cases"
           value={analytics.totalVisibleCount ?? supLabel}
           subtitle={`Privacy k = ${analytics.kAnonymityThresholdApplied}`}
+          tone="accent"
+          roleAccent="Institutional Management"
           icon={<BarChartIcon className="h-4 w-4" />}
         />
       </div>

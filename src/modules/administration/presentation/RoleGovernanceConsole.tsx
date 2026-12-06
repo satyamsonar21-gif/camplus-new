@@ -7,6 +7,7 @@ import {
   DataTable,
   extractSafeApiError,
   formatUtcToLocal,
+  useToast,
   type DataTableColumn,
 } from "@/presentation";
 import {
@@ -30,6 +31,7 @@ export function RoleGovernanceConsole({
   initialDirectory,
   departments,
 }: RoleGovernanceConsoleProps) {
+  const { pushToast } = useToast();
   const userIdField = useId();
   const roleField = useId();
   const deptField = useId();
@@ -93,6 +95,11 @@ export function RoleGovernanceConsole({
         return;
       }
       setSuccessMessage("Role assignment provisioned and activated.");
+      pushToast({
+        variant: "success",
+        title: "Role assignment provisioned",
+        description: `Assigned ${roleCode} permissions successfully.`,
+      });
       setTargetUserId("");
       setApprovalReference("");
       setRequestId("");
@@ -133,6 +140,11 @@ export function RoleGovernanceConsole({
       setSuccessMessage(
         `Updated account status for ${statusTarget.fullName} to ${statusTarget.nextStatus}.`
       );
+      pushToast({
+        variant: "success",
+        title: "Account status updated",
+        description: `${statusTarget.fullName} is now ${statusTarget.nextStatus}.`,
+      });
       setStatusTarget(null);
       await refreshDirectory();
     } catch {

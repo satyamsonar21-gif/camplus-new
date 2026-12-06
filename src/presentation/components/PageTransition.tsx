@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { motion } from "framer-motion";
 
 export interface PageTransitionProps {
   readonly children: ReactNode;
@@ -11,7 +12,21 @@ export function PageTransition({
   children,
   className = "",
 }: PageTransitionProps) {
-  return <div className={`cp-page-enter ${className}`}>{children}</div>;
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        type: "spring",
+        stiffness: 340,
+        damping: 30,
+        mass: 0.78,
+      }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
 }
 
 export interface RouteProgressBarProps {
@@ -29,10 +44,10 @@ export function RouteProgressBar({
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-indigo-100"
+      className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-indigo-100/80"
     >
       <span className="sr-only">{label}</span>
-      <div className="cp-route-bar h-full w-1/2 bg-gradient-to-r from-indigo-700 via-sky-600 to-teal-600" />
+      <div className="cp-route-bar h-full w-1/2 bg-gradient-to-r from-indigo-700 via-sky-500 to-teal-500" />
     </div>
   );
 }

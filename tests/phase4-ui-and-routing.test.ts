@@ -28,7 +28,15 @@ import {
 } from "@/modules/complaints/presentation";
 import { AnalyticsDashboardPanel } from "@/modules/analytics/presentation";
 import { LoginForm } from "@/modules/identity/presentation";
-import { AppShell, formatUtcToLocal } from "@/presentation";
+import {
+  AppShell,
+  KpiCard,
+  LifecycleStepper,
+  MotionProvider,
+  ToastProvider,
+  formatUtcToLocal,
+  getRoleTheme,
+} from "@/presentation";
 
 const redirectMock = vi.fn((url: string) => {
   const err = new Error(`NEXT_REDIRECT:${url}`);
@@ -358,6 +366,8 @@ describe("Phase 4 — Closed Complaint Immutability & Student Redaction in UI", 
     );
     expect(studentHtml).not.toContain("INTERNAL_HANDLERS_ONLY_NOTE_BUDGET_CONCERN");
     expect(studentHtml).not.toContain("SLA Target");
+    expect(studentHtml).toContain("Workflow Progression");
+    expect(studentHtml).not.toContain("Confidential Internal Note");
     expect(studentHtml).not.toContain("Escalation Level");
     expect(studentHtml).not.toContain("Handlers only");
 
@@ -375,6 +385,8 @@ describe("Phase 4 — Closed Complaint Immutability & Student Redaction in UI", 
         allowedTransitions: sampleTransitions,
       })
     );
+    expect(facultyHtml).toContain("Workflow Progression");
+    expect(facultyHtml).toContain("Confidential Internal Note");
     expect(facultyHtml).toContain("INTERNAL_HANDLERS_ONLY_NOTE_BUDGET_CONCERN");
     expect(facultyHtml).toContain("SLA Target");
     expect(facultyHtml).toContain("Mark as Resolved");
@@ -548,6 +560,38 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
     expect(shellHtml).toContain("Overview");
     expect(shellHtml).toContain("Submit Complaint");
     expect(shellHtml).toContain("<svg");
+
+    expect(getRoleTheme("Faculty").accentName).toBe("Teal / Emerald");
+    expect(getRoleTheme("Director").accentName).toBe("Violet / Deep Slate");
+
+    const uiHtml = renderToStaticMarkup(
+      React.createElement(
+        MotionProvider,
+        null,
+        React.createElement(
+          ToastProvider,
+          null,
+          React.createElement(
+            "div",
+            null,
+            React.createElement(KpiCard, {
+              label: "Total Cases",
+              value: 42,
+              tone: "accent",
+              roleAccent: "HOD",
+            }),
+            React.createElement(LifecycleStepper, {
+              status: "Escalated",
+              escalationLevel: 2,
+              timelineStatuses: ["Submitted", "Under review", "Assigned", "Escalated"],
+            })
+          )
+        )
+      )
+    );
+    expect(uiHtml).toContain("42");
+    expect(uiHtml).toContain("Escalated · L2");
+    expect(uiHtml).toContain("Workflow Progression");
   });
 });
 

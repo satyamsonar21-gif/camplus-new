@@ -6,6 +6,7 @@ import {
   DataTable,
   extractSafeApiError,
   formatUtcToLocal,
+  useToast,
   type DataTableColumn,
 } from "@/presentation";
 import {
@@ -34,6 +35,7 @@ type PolicyKind =
 export function ReferenceDataConsole({
   initialSnapshot,
 }: ReferenceDataConsoleProps) {
+  const { pushToast } = useToast();
   const [snapshot, setSnapshot] =
     useState<ReferenceDataSnapshotDto>(initialSnapshot);
   const [activeTab, setActiveTab] = useState<AdminTab>("departments");
@@ -134,6 +136,11 @@ export function ReferenceDataConsole({
         return false;
       }
       setSuccessMessage(successMsg);
+      pushToast({
+        variant: "success",
+        title: "Reference data updated",
+        description: successMsg,
+      });
       await refreshSnapshot();
       return true;
     } catch {

@@ -81,7 +81,17 @@ export default async function LoginPage({
     >
       {/* Left Half: Full-Height Institutional Brand Panel */}
       <aside className="cp-dark-mesh relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-950 via-indigo-950 to-indigo-900 p-10 text-white lg:flex xl:p-14">
-        <div className="flex items-center gap-3.5">
+        <div
+          aria-hidden="true"
+          className="cp-mesh-orb pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-indigo-500/20 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          style={{ animationDelay: "-4s" }}
+          className="cp-mesh-orb pointer-events-none absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-teal-400/15 blur-3xl"
+        />
+
+        <div className="relative z-10 flex items-center gap-3.5">
           <span
             aria-hidden="true"
             className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/10 text-sm font-bold tracking-wider text-white shadow-sm backdrop-blur-xs"
@@ -89,7 +99,7 @@ export default async function LoginPage({
             CP
           </span>
           <div>
-            <p className="text-base font-bold tracking-tight text-white">
+            <p className="font-display text-base font-bold tracking-tight text-white">
               Campus Plus
             </p>
             <p className="text-xs font-medium text-indigo-200">
@@ -98,13 +108,13 @@ export default async function LoginPage({
           </div>
         </div>
 
-        <div className="my-auto max-w-lg py-10">
+        <div className="relative z-10 my-auto max-w-lg py-10">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/30 bg-teal-400/10 px-3 py-1 text-xs font-semibold text-teal-200">
             <ShieldCheckIcon className="h-3.5 w-3.5" />
             <span>Institutional Grievance Portal</span>
           </span>
 
-          <h2 className="mt-5 text-3xl font-extrabold tracking-tight text-white xl:text-4xl">
+          <h2 className="font-display mt-5 text-3xl font-extrabold tracking-tight text-white xl:text-4xl">
             Accountable Grievance Resolution for Every Campus Role
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-indigo-100/90 xl:text-base">
@@ -114,21 +124,22 @@ export default async function LoginPage({
           </p>
 
           <ul className="mt-8 space-y-3.5">
-            {LOGIN_FEATURES.map((feat) => {
+            {LOGIN_FEATURES.map((feat, idx) => {
               const FeatureIcon = feat.Icon;
               return (
                 <li
                   key={feat.title}
-                  className="flex items-start gap-3.5 rounded-2xl border border-white/15 bg-white/5 p-4 backdrop-blur-xs"
+                  style={{ animationDelay: `${idx * 80}ms` }}
+                  className="cp-stagger-item flex items-start gap-3.5 rounded-2xl border border-white/15 bg-white/8 p-4 shadow-lg backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/12"
                 >
-                  <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-teal-300">
+                  <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/12 text-teal-300 ring-1 ring-white/15">
                     <FeatureIcon className="h-5 w-5" />
                   </span>
                   <div>
-                    <h3 className="text-sm font-semibold text-white">
+                    <h3 className="font-display text-sm font-semibold text-white">
                       {feat.title}
                     </h3>
-                    <p className="mt-0.5 text-xs leading-relaxed text-indigo-100/80">
+                    <p className="mt-0.5 text-xs leading-relaxed text-indigo-100/85">
                       {feat.detail}
                     </p>
                   </div>
@@ -138,12 +149,12 @@ export default async function LoginPage({
           </ul>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-5 text-xs text-indigo-200">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-5 text-xs text-indigo-200">
           <span>Verified Institutional Identity · RLS Enforced</span>
           <span className="inline-flex items-center gap-1.5 font-medium text-teal-200">
             <span
               aria-hidden="true"
-              className="h-2 w-2 rounded-full bg-teal-400"
+              className="h-2 w-2 animate-pulse rounded-full bg-teal-400"
             />
             5 Role Portals Active
           </span>

@@ -37,6 +37,7 @@ export default async function FacultyDashboardPage() {
           label="Active Workload"
           value={summary.openCount}
           tone="accent"
+          roleAccent="Faculty"
           icon={<ClockIcon className="h-4 w-4" />}
         />
         <KpiCard

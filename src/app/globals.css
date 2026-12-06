@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 @layer base {
   :root {
     --color-bg: #f4f6fb;
@@ -21,11 +27,18 @@
     background-color: var(--color-bg);
     color: var(--color-text-primary);
     min-height: 100vh;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-      "Helvetica Neue", Arial, sans-serif;
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
   }
 
   :focus-visible {
@@ -134,6 +147,16 @@
   }
 }
 
+@keyframes cp-mesh-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(14px, -10px, 0) scale(1.06);
+  }
+}
+
 .cp-page-enter {
   animation: cp-page-enter 220ms var(--ease-out-expo) both;
 }
@@ -176,6 +199,24 @@
 
 .cp-route-bar {
   animation: cp-route-sweep 1.2s ease-in-out infinite;
+}
+
+.cp-mesh-orb {
+  animation: cp-mesh-float 11s ease-in-out infinite;
+}
+
+.cp-glass-surface {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(14px);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 8px 24px -12px rgba(15, 23, 42, 0.08);
+}
+
+.cp-card-elevated {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 28px -16px rgba(30, 58, 138, 0.14);
 }
 
 .cp-institutional-backdrop {

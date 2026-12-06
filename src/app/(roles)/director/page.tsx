@@ -38,6 +38,7 @@ export default async function DirectorDashboardPage() {
           label="Open Cases"
           value={summary.openCount ?? supLabel}
           tone="accent"
+          roleAccent="Director"
           icon={<ClockIcon className="h-4 w-4" />}
         />
         <KpiCard
