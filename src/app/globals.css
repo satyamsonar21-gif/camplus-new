@@ -233,12 +233,14 @@
 }
 
 .cp-dark-mesh {
+  background-color: #020617;
   background-image:
-    radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.28), transparent 45%),
-    radial-gradient(circle at 85% 75%, rgba(20, 184, 166, 0.18), transparent 45%),
+    radial-gradient(circle at 20% 20%, rgba(49, 46, 129, 0.48), transparent 48%),
+    radial-gradient(circle at 85% 75%, rgba(15, 118, 110, 0.24), transparent 48%),
     linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(135deg, #020617 0%, #0f172a 55%, #1e1b4b 100%);
+  background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px, 100% 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -80,15 +80,15 @@ export default async function LoginPage({
       className="grid min-h-screen bg-white lg:grid-cols-2"
     >
       {/* Left Half: Full-Height Institutional Brand Panel */}
-      <aside className="cp-dark-mesh relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-slate-950 via-indigo-950 to-indigo-900 p-10 text-white lg:flex xl:p-14">
+      <aside className="cp-dark-mesh relative hidden flex-col justify-between overflow-hidden bg-slate-950 p-10 text-white lg:flex xl:p-14">
         <div
           aria-hidden="true"
-          className="cp-mesh-orb pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-indigo-500/20 blur-3xl"
+          className="cp-mesh-orb pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-indigo-900/40 blur-3xl"
         />
         <div
           aria-hidden="true"
           style={{ animationDelay: "-4s" }}
-          className="cp-mesh-orb pointer-events-none absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-teal-400/15 blur-3xl"
+          className="cp-mesh-orb pointer-events-none absolute -bottom-24 -right-24 h-80 w-80 rounded-full bg-teal-900/35 blur-3xl"
         />
 
         <div className="relative z-10 flex items-center gap-3.5">
@@ -130,9 +130,9 @@ export default async function LoginPage({
                 <li
                   key={feat.title}
                   style={{ animationDelay: `${idx * 80}ms` }}
-                  className="cp-stagger-item flex items-start gap-3.5 rounded-2xl border border-white/15 bg-white/8 p-4 shadow-lg backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/12"
+                  className="cp-stagger-item flex items-start gap-3.5 rounded-2xl border border-white/15 bg-white/10 p-4 text-white shadow-lg backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/15"
                 >
-                  <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/12 text-teal-300 ring-1 ring-white/15">
+                  <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/10 text-teal-300 ring-1 ring-white/15">
                     <FeatureIcon className="h-5 w-5" />
                   </span>
                   <div>
