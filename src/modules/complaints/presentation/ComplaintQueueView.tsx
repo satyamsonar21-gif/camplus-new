@@ -20,6 +20,7 @@ export interface QueueQuickPreset {
   readonly label: string;
   readonly status?: ComplaintStatus | "";
   readonly priority?: string;
+  readonly scope?: "assigned" | "all";
 }
 
 const DEFAULT_QUICK_PRESETS: readonly QueueQuickPreset[] = [
@@ -38,6 +39,7 @@ export interface ComplaintQueueViewProps {
   readonly initialData: PaginatedResult<ComplaintSummaryDto>;
   readonly taxonomy: ComplaintTaxonomyView;
   readonly showDepartmentFilter?: boolean;
+  readonly defaultScope?: "assigned" | "all";
   readonly quickPresets?: readonly QueueQuickPreset[];
   readonly primaryAction?: {
     readonly href: string;
@@ -54,6 +56,7 @@ export function ComplaintQueueView({
   initialData,
   taxonomy,
   showDepartmentFilter = true,
+  defaultScope,
   quickPresets = DEFAULT_QUICK_PRESETS,
   primaryAction,
   emptyTitle = "No complaints match your filters",
@@ -72,6 +75,9 @@ export function ComplaintQueueView({
   const [priority, setPriority] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [scopeFilter, setScopeFilter] = useState<"assigned" | "all" | undefined>(
+    defaultScope
+  );
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -92,6 +98,7 @@ export function ComplaintQueueView({
       priority: string;
       departmentId: string;
       categoryId: string;
+      scope?: "assigned" | "all";
     }) => {
       if (typeof window === "undefined") return;
       const params = new URLSearchParams();
@@ -100,6 +107,7 @@ export function ComplaintQueueView({
       if (next.priority) params.set("priority", next.priority);
       if (next.departmentId) params.set("departmentId", next.departmentId);
       if (next.categoryId) params.set("categoryId", next.categoryId);
+      if (next.scope === "all") params.set("scope", "all");
       if (next.page > 1) params.set("page", String(next.page));
       const qs = params.toString();
       const targetUrl = qs
@@ -119,6 +127,7 @@ export function ComplaintQueueView({
         priority?: string;
         departmentId?: string;
         categoryId?: string;
+        scope?: "assigned" | "all";
       },
       options?: { readonly skipUrlSync?: boolean }
     ) => {
@@ -134,12 +143,14 @@ export function ComplaintQueueView({
         const pr = overrides?.priority ?? priority;
         const dp = overrides?.departmentId ?? departmentFilter;
         const ct = overrides?.categoryId ?? categoryFilter;
+        const sc = overrides?.scope ?? scopeFilter;
 
         if (s.trim()) params.set("search", s.trim());
         if (st) params.set("status", st);
         if (pr) params.set("priority", pr);
         if (dp) params.set("departmentId", dp);
         if (ct) params.set("categoryId", ct);
+        if (sc) params.set("scope", sc);
 
         if (!options?.skipUrlSync) {
           syncUrlParams({
@@ -149,6 +160,7 @@ export function ComplaintQueueView({
             priority: pr,
             departmentId: dp,
             categoryId: ct,
+            scope: sc,
           });
         }
 
@@ -175,6 +187,7 @@ export function ComplaintQueueView({
       priority,
       departmentFilter,
       categoryFilter,
+      scopeFilter,
       syncUrlParams,
     ]
   );
@@ -193,6 +206,11 @@ export function ComplaintQueueView({
     const urlPriority = sp.get("priority") ?? "";
     const urlDept = sp.get("departmentId") ?? "";
     const urlCat = sp.get("categoryId") ?? "";
+    const urlScopeRaw = sp.get("scope");
+    const urlScope: "assigned" | "all" | undefined =
+      urlScopeRaw === "all" || urlScopeRaw === "assigned"
+        ? urlScopeRaw
+        : defaultScope;
     const rawPage = Number(sp.get("page") ?? "1");
     const urlPage = Number.isFinite(rawPage) && rawPage > 1 ? Math.floor(rawPage) : 1;
 
@@ -202,6 +220,7 @@ export function ComplaintQueueView({
       urlPriority ||
       urlDept ||
       urlCat ||
+      (urlScopeRaw === "all" && defaultScope === "assigned") ||
       urlPage > 1
     ) {
       const timer = window.setTimeout(() => {
@@ -210,6 +229,7 @@ export function ComplaintQueueView({
         setPriority(urlPriority);
         setDepartmentFilter(urlDept);
         setCategoryFilter(urlCat);
+        setScopeFilter(urlScope);
         void fetchComplaints(
           urlPage,
           {
@@ -218,6 +238,7 @@ export function ComplaintQueueView({
             priority: urlPriority,
             departmentId: urlDept,
             categoryId: urlCat,
+            scope: urlScope,
           },
           { skipUrlSync: true }
         );
@@ -235,12 +256,14 @@ export function ComplaintQueueView({
     setPriority("");
     setDepartmentFilter("");
     setCategoryFilter("");
+    setScopeFilter(defaultScope);
     void fetchComplaints(1, {
       search: "",
       status: "",
       priority: "",
       departmentId: "",
       categoryId: "",
+      scope: defaultScope,
     });
   }
 
@@ -345,9 +368,16 @@ export function ComplaintQueueView({
           {quickPresets.map((preset) => {
             const targetStatus = preset.status ?? "";
             const targetPriority = preset.priority ?? "";
+            const targetScope = preset.scope;
+            const scopeMatches =
+              targetScope !== undefined
+                ? scopeFilter === targetScope
+                : defaultScope
+                  ? scopeFilter !== "all"
+                  : true;
             const isActive = targetPriority
-              ? priority === targetPriority && !status
-              : status === targetStatus && !priority;
+              ? priority === targetPriority && !status && scopeMatches
+              : status === targetStatus && !priority && scopeMatches;
 
             return (
               <button
@@ -356,11 +386,14 @@ export function ComplaintQueueView({
                 disabled={loading}
                 aria-pressed={isActive}
                 onClick={() => {
+                  const nextScope = preset.scope ?? defaultScope;
                   setStatus(targetStatus);
                   setPriority(targetPriority);
+                  setScopeFilter(nextScope);
                   void fetchComplaints(1, {
                     status: targetStatus,
                     priority: targetPriority,
+                    scope: nextScope,
                   });
                 }}
                 className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] disabled:opacity-60 ${
@@ -450,6 +483,9 @@ export function ComplaintQueueView({
                 {p.displayLabel}
               </option>
             ))}
+            {!taxonomy.priorities.some((p) => p.priorityCode === "Critical") ? (
+              <option value="Critical">Critical / Urgent</option>
+            ) : null}
           </select>
         </div>
 

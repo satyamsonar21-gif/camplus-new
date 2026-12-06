@@ -9,13 +9,35 @@ export default async function FacultyLayout({
 }: {
   readonly children: ReactNode;
 }) {
-  const { actor } = await requireRoleAccess("Faculty");
+  const { actor, container } = await requireRoleAccess("Faculty");
+
+  const [metrics, notifs, taxonomy] = await Promise.all([
+    container.getPersonalDashboardMetricsUseCase.execute(actor),
+    container.listMyNotificationsUseCase.execute(actor, { page: 1, pageSize: 20 }),
+    actor.departmentId
+      ? container.listActiveReferenceTaxonomyUseCase.execute(actor)
+      : Promise.resolve(null),
+  ]);
+
+  const unreadNotifications = notifs.items.filter((n) => !n.readAt).length;
+  const deptName = taxonomy?.departments.find(
+    (d) => d.id === actor.departmentId
+  )?.name;
 
   return (
     <AppShell
       role={actor.role}
       userFullName={actor.fullName}
-      navItems={getRoleNavItems(actor.role)}
+      departmentLabel={deptName ?? null}
+      notificationsHref="/faculty/notifications"
+      navItems={
+        getRoleNavItems(actor.role, {
+          unreadNotifications,
+          newAssignments: metrics.newAssignmentsCount,
+          underInvestigation: metrics.underInvestigationCount,
+          awaitingResponse: metrics.awaitingInfoCount,
+        }) ?? []
+      }
     >
       {children}
     </AppShell>

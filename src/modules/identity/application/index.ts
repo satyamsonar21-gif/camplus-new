@@ -95,6 +95,140 @@ export const forgotPasswordSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(255),
 });
 
+export const NOTIFICATION_PREF_EVENT_TYPES = [
+  "status_changed",
+  "assigned",
+  "clarification_requested",
+  "escalated",
+  "resolved",
+] as const;
+
+export type NotificationPrefEventType =
+  (typeof NOTIFICATION_PREF_EVENT_TYPES)[number];
+
+export interface NotificationPreferenceChannelDto {
+  readonly eventType: NotificationPrefEventType;
+  readonly label: string;
+  readonly inAppEnabled: boolean;
+  readonly emailEnabled: boolean;
+}
+
+export interface UserProfileDetailsDto {
+  readonly userId: string;
+  readonly email: string;
+  readonly fullName: string;
+  readonly institutionalCode: string | null;
+  readonly primaryDepartmentId: string | null;
+  readonly departmentName: string | null;
+  readonly departmentCode: string | null;
+  readonly courseProgram: string | null;
+  readonly academicYear: string | null;
+  readonly role: CampusRole;
+  readonly activeRoles: readonly CampusRole[];
+  readonly accountStatus: "pending_approval" | "active" | "suspended" | "deactivated";
+  readonly createdAt: string;
+  readonly notificationPreferences: {
+    readonly inAppEnabled: boolean;
+    readonly emailEnabled: boolean;
+    readonly channels: readonly NotificationPreferenceChannelDto[];
+  };
+}
+
+export const updateProfileSchema = z
+  .object({
+    fullName: z.string().trim().min(2).max(120).optional(),
+    courseProgram: z.string().trim().max(120).optional().nullable(),
+    academicYear: z.string().trim().max(60).optional().nullable(),
+    notificationPreferences: z
+      .object({
+        inAppEnabled: z.boolean().optional(),
+        emailEnabled: z.boolean().optional(),
+        channels: z
+          .array(
+            z
+              .object({
+                eventType: z.enum(NOTIFICATION_PREF_EVENT_TYPES),
+                inAppEnabled: z.boolean(),
+                emailEnabled: z.boolean(),
+              })
+              .strict()
+          )
+          .max(10)
+          .optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export interface ProfileRepositoryPort {
+  getProfileWithPreferences(
+    actor: VerifiedIdentityContext
+  ): Promise<UserProfileDetailsDto>;
+  updateSafeProfileAndPreferences(
+    actor: VerifiedIdentityContext,
+    input: UpdateProfileInput
+  ): Promise<UserProfileDetailsDto>;
+}
+
+const RESTRICTED_PROFILE_PATCH_FIELDS = [
+  "role",
+  "activeRoles",
+  "departmentId",
+  "primaryDepartmentId",
+  "accountStatus",
+  "email",
+  "institutionalCode",
+  "userId",
+  "id",
+] as const;
+
+export class GetMyProfileUseCase {
+  constructor(private readonly profileRepo: ProfileRepositoryPort) {}
+
+  async execute(
+    actor: VerifiedIdentityContext
+  ): Promise<UserProfileDetailsDto> {
+    return this.profileRepo.getProfileWithPreferences(actor);
+  }
+}
+
+export class UpdateMyProfileUseCase {
+  constructor(private readonly profileRepo: ProfileRepositoryPort) {}
+
+  async execute(
+    actor: VerifiedIdentityContext,
+    rawInput: unknown
+  ): Promise<UserProfileDetailsDto> {
+    if (rawInput !== null && typeof rawInput === "object") {
+      const obj = rawInput as Record<string, unknown>;
+      for (const restrictedField of RESTRICTED_PROFILE_PATCH_FIELDS) {
+        if (restrictedField in obj) {
+          throw new ApplicationError(
+            "FORBIDDEN",
+            "Self-service edits to role, department, email, institutional ID, or account status are strictly forbidden.",
+            403
+          );
+        }
+      }
+    }
+
+    const parsed = updateProfileSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      throw new ApplicationError(
+        "VALIDATION_ERROR",
+        parsed.error.issues[0]?.message ||
+          "Invalid profile or notification preference payload.",
+        422
+      );
+    }
+
+    return this.profileRepo.updateSafeProfileAndPreferences(actor, parsed.data);
+  }
+}
+
 export const oauthCallbackQuerySchema = z.object({
   code: z.string().trim().min(1),
   next: z.string().nullable().optional(),

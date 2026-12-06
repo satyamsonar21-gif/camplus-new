@@ -1,5 +1,5 @@
 import type { ComplaintStatus } from "@/shared/domain";
-import { getStatusLabel } from "../formatting";
+import { getFriendlyStatusLabel, getStatusLabel } from "../formatting";
 
 const STATUS_STYLE_MAP: Record<
   ComplaintStatus,
@@ -53,9 +53,11 @@ const PRIORITY_STYLE_MAP: Record<string, string> = {
 
 export function StatusBadge({
   status,
+  friendly = false,
   className = "",
 }: {
   readonly status: ComplaintStatus;
+  readonly friendly?: boolean;
   readonly className?: string;
 }) {
   const style = STATUS_STYLE_MAP[status];
@@ -67,7 +69,7 @@ export function StatusBadge({
         aria-hidden="true"
         className={`h-1.5 w-1.5 rounded-full ${style.dot}`}
       />
-      <span>{getStatusLabel(status)}</span>
+      <span>{friendly ? getFriendlyStatusLabel(status) : getStatusLabel(status)}</span>
     </span>
   );
 }

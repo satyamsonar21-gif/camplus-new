@@ -12,6 +12,7 @@ import {
 import type { IdentityRepositoryPort } from "../application";
 
 export { SupabaseOAuthOnboardingAdapter } from "./onboarding";
+export { SupabaseProfileRepository } from "./profile";
 
 export class SupabaseIdentityRepository implements IdentityRepositoryPort {
   constructor(private readonly supabase: SupabaseClient<Database>) {}

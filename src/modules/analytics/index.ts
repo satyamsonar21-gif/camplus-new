@@ -25,8 +25,17 @@ export type {
 export {
   GetScopedAnalyticsSummaryUseCase,
   ExportScopedAnalyticsUseCase,
+  GetDashboardInsightsUseCase,
 } from "./application";
 export type {
   RoleDashboardSummaryDto,
   AnalyticsRepositoryPort,
+  RawAnalyticsComplaintRow,
+  RawDashboardInsightsSource,
+  DashboardInsightsPort,
+  MonthlyTrendPointDto,
+  DepartmentComparisonRowDto,
+  FacultyWorkloadItemDto,
+  StatusCohortSliceDto,
+  DashboardInsightsDto,
 } from "./application";

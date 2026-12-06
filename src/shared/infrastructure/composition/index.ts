@@ -17,6 +17,7 @@ import {
 import { assertValidCronSecret } from "../cron-auth";
 import {
   CompleteOAuthCallbackUseCase,
+  GetMyProfileUseCase,
   InitiateGoogleOAuthUseCase,
   ListPublicDepartmentsUseCase,
   RegisterAccountUseCase,
@@ -24,10 +25,12 @@ import {
   ResolveVerifiedIdentityUseCase,
   SignInWithPasswordUseCase,
   SignOutUseCase,
+  UpdateMyProfileUseCase,
 } from "@/modules/identity";
 import {
   SupabaseIdentityRepository,
   SupabaseOAuthOnboardingAdapter,
+  SupabaseProfileRepository,
 } from "@/modules/identity/infrastructure";
 import {
   InspectAdminAuditLogsUseCase,
@@ -51,7 +54,9 @@ import {
 } from "@/modules/notifications/infrastructure";
 import {
   GetComplaintDetailUseCase,
+  GetPersonalDashboardMetricsUseCase,
   ListComplaintsUseCase,
+  ListHandlerNotesUseCase,
   SubmitClarificationUseCase,
   SubmitComplaintUseCase,
   TransitionComplaintStatusUseCase,
@@ -83,6 +88,7 @@ import {
 } from "@/modules/attachments/infrastructure";
 import {
   ExportScopedAnalyticsUseCase,
+  GetDashboardInsightsUseCase,
   GetScopedAnalyticsSummaryUseCase,
 } from "@/modules/analytics";
 import { SupabaseAnalyticsRepository } from "@/modules/analytics/infrastructure";
@@ -93,6 +99,7 @@ export async function createRequestContainer(env: EnvLookup = process.env) {
   const storageConfig = getStorageConfig(env);
 
   const identityRepo = new SupabaseIdentityRepository(supabase);
+  const profileRepo = new SupabaseProfileRepository(supabase);
   const adminRepo = new SupabaseAdministrationRepository(supabase);
   const complaintRepo = new SupabaseComplaintRepository(supabase);
   const assignmentRepo = new SupabaseAssignmentRepository(supabase);
@@ -116,8 +123,10 @@ export async function createRequestContainer(env: EnvLookup = process.env) {
     resolveCallerIdentity: () =>
       resolveIdentityUseCase.execute(authUser?.id ?? null),
 
-    // Identity
+    // Identity & Profile
     resolveIdentityUseCase,
+    getMyProfileUseCase: new GetMyProfileUseCase(profileRepo),
+    updateMyProfileUseCase: new UpdateMyProfileUseCase(profileRepo),
 
     // Complaints
     submitComplaintUseCase: new SubmitComplaintUseCase(
@@ -135,6 +144,10 @@ export async function createRequestContainer(env: EnvLookup = process.env) {
       adminRepo
     ),
     submitClarificationUseCase: new SubmitClarificationUseCase(complaintRepo),
+    listHandlerNotesUseCase: new ListHandlerNotesUseCase(complaintRepo),
+    getPersonalDashboardMetricsUseCase: new GetPersonalDashboardMetricsUseCase(
+      complaintRepo
+    ),
 
     // Assignments & Forwarding
     assignComplaintUseCase: new AssignComplaintUseCase(
@@ -183,6 +196,10 @@ export async function createRequestContainer(env: EnvLookup = process.env) {
     getScopedAnalyticsSummaryUseCase: summaryUseCase,
     exportScopedAnalyticsUseCase: new ExportScopedAnalyticsUseCase(
       summaryUseCase
+    ),
+    getDashboardInsightsUseCase: new GetDashboardInsightsUseCase(
+      analyticsRepo,
+      adminRepo
     ),
 
     // Administration

@@ -19,6 +19,7 @@ import type { ReferenceDataSnapshotDto } from "../application";
 
 export interface ReferenceDataConsoleProps {
   readonly initialSnapshot: ReferenceDataSnapshotDto;
+  readonly initialTab?: AdminTab;
 }
 
 type AdminTab = "departments" | "categories" | "policies";
@@ -34,11 +35,12 @@ type PolicyKind =
 
 export function ReferenceDataConsole({
   initialSnapshot,
+  initialTab = "departments",
 }: ReferenceDataConsoleProps) {
   const { pushToast } = useToast();
   const [snapshot, setSnapshot] =
     useState<ReferenceDataSnapshotDto>(initialSnapshot);
-  const [activeTab, setActiveTab] = useState<AdminTab>("departments");
+  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);

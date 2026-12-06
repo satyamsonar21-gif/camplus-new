@@ -1,15 +1,20 @@
 import Link from "next/link";
 import {
-  ArrowRightIcon,
+  ActivityIcon,
   BarChartIcon,
   BuildingIcon,
+  CheckCircleIcon,
   ClipboardCheckIcon,
+  ClockIcon,
+  DonutChartCard,
   InboxStackIcon,
   KpiCard,
-  SlidersIcon,
+  ShieldCheckIcon,
+  TrendLineChartCard,
   UsersIcon,
 } from "@/presentation";
 import { requireRoleAccess } from "../_lib/role-guard";
+import { ExportCsvQuickTile } from "./_components/ExportCsvQuickTile";
 
 export const dynamic = "force-dynamic";
 
@@ -18,240 +23,258 @@ export default async function ManagementDashboardPage() {
     "Institutional Management"
   );
 
-  const [snapshot, directory, analytics] = await Promise.all([
+  const [snapshot, directory, insights] = await Promise.all([
     container.manageReferenceDataUseCase.list(actor),
     container.manageRoleGovernanceUseCase.listDirectory(actor),
-    container.getScopedAnalyticsSummaryUseCase.execute(actor),
+    container.getDashboardInsightsUseCase.execute(actor),
   ]);
 
-  const pendingCount = directory.provisioningRequests.filter(
+  const supLabel = `Suppressed (< ${insights.kAnonymityThresholdApplied})`;
+  const pendingRoleCount = directory.provisioningRequests.filter(
     (req) => req.status === "pending"
   ).length;
-  const supLabel = `Suppressed (< ${analytics.kAnonymityThresholdApplied})`;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Institutional Governance Overview
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Configure database-driven institutional policies, provision approved
-          staff roles, inspect admin audit logs, and review anonymized reports.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+            Institutional Governance Overview
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Institution-wide anonymized complaint metrics, SLA compliance,
+            departmental comparisons, and administrative controls.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-teal-900">
+            <ShieldCheckIcon className="h-3.5 w-3.5 text-teal-700" />
+            <span>k-Anonymity Policy: k = {insights.kAnonymityThresholdApplied}</span>
+          </span>
+          {pendingRoleCount > 0 ? (
+            <Link
+              href="/management/roles"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-amber-900 hover:bg-amber-100"
+            >
+              <span>{pendingRoleCount} Pending Role Request(s)</span>
+            </Link>
+          ) : null}
+        </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 5 KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <KpiCard
           staggerIndex={0}
-          label="Active Departments"
-          value={snapshot.departments.length}
-          icon={<BuildingIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={1}
-          label="Complaint Categories"
-          value={snapshot.categories.length}
+          label="Total Complaints"
+          value={insights.cohorts.total ?? supLabel}
+          badge={
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+              {snapshot.departments.length} Depts
+            </span>
+          }
           icon={<InboxStackIcon className="h-4 w-4" />}
         />
         <KpiCard
+          staggerIndex={1}
+          label="Active"
+          value={insights.cohorts.active ?? supLabel}
+          tone="accent"
+          roleAccent="Institutional Management"
+          icon={<ActivityIcon className="h-4 w-4" />}
+        />
+        <KpiCard
           staggerIndex={2}
-          label="Pending Role Requests"
-          value={pendingCount}
-          tone={pendingCount > 0 ? "warning" : "default"}
-          icon={<UsersIcon className="h-4 w-4" />}
+          label="Resolved"
+          value={insights.cohorts.resolved ?? supLabel}
+          icon={<CheckCircleIcon className="h-4 w-4" />}
         />
         <KpiCard
           staggerIndex={3}
-          label="Aggregated Cases"
-          value={analytics.totalVisibleCount ?? supLabel}
-          subtitle={`Privacy k = ${analytics.kAnonymityThresholdApplied}`}
-          tone="accent"
-          roleAccent="Institutional Management"
-          icon={<BarChartIcon className="h-4 w-4" />}
+          label="Avg. Resolution Time"
+          value={
+            insights.avgResolutionDays.suppressed
+              ? supLabel
+              : insights.avgResolutionDays.value !== null
+                ? `${insights.avgResolutionDays.value} Days`
+                : "—"
+          }
+          subtitle={`${insights.avgResolutionDays.sampleSize} resolved sampled`}
+          icon={<ClockIcon className="h-4 w-4" />}
+        />
+        <KpiCard
+          staggerIndex={4}
+          label="SLA Compliance"
+          value={
+            insights.slaCompliance.suppressed
+              ? supLabel
+              : insights.slaCompliance.pct !== null
+                ? `${insights.slaCompliance.pct}%`
+                : "—"
+          }
+          subtitle={`k = ${insights.kAnonymityThresholdApplied} cohort guard`}
+          icon={<ShieldCheckIcon className="h-4 w-4" />}
         />
       </div>
 
-      <section className="grid gap-4 sm:grid-cols-2">
-        <Link
-          href="/management/reference-data"
-          className="group rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2.5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-800">
-                <SlidersIcon className="h-4 w-4" />
-              </span>
-              <h2 className="text-base font-semibold text-slate-900 group-hover:text-indigo-900">
-                Reference Data &amp; Policies
-              </h2>
-            </span>
-            <ArrowRightIcon className="h-4 w-4 text-indigo-700 transition-transform group-hover:translate-x-0.5" />
-          </div>
-          <p className="mt-2.5 text-sm text-slate-600">
-            Manage departments, categories, SLA durations, business hours,
-            holidays, escalation thresholds, and k-anonymity thresholds.
-          </p>
-        </Link>
+      {/* Middle 2-Column Charts Row */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <DonutChartCard
+          title="Complaints by Category"
+          subtitle="Institution category distribution with k-anonymity awareness"
+          centerLabel="Total"
+          totalCount={insights.cohorts.total}
+          kThreshold={insights.kAnonymityThresholdApplied}
+          items={insights.categoryBreakdown}
+        />
 
-        <Link
-          href="/management/roles"
-          className="group rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2.5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-800">
-                <UsersIcon className="h-4 w-4" />
-              </span>
-              <h2 className="text-base font-semibold text-slate-900 group-hover:text-indigo-900">
-                Role Provisioning &amp; Governance
-              </h2>
-            </span>
-            <ArrowRightIcon className="h-4 w-4 text-indigo-700 transition-transform group-hover:translate-x-0.5" />
-          </div>
-          <p className="mt-2.5 text-sm text-slate-600">
-            Approve Faculty, HOD, and Director role assignments and suspend or
-            revoke compromised accounts.
-          </p>
-        </Link>
+        <TrendLineChartCard
+          title="Complaints Trend (Last 6 Months)"
+          subtitle="Monthly Submitted vs. Resolved trajectory"
+          kThreshold={insights.kAnonymityThresholdApplied}
+          points={insights.monthlyTrend}
+        />
+      </div>
 
-        <Link
-          href="/management/reports"
-          className="group rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2.5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-800">
-                <BarChartIcon className="h-4 w-4" />
-              </span>
-              <h2 className="text-base font-semibold text-slate-900 group-hover:text-indigo-900">
-                Aggregate Analytics Reports
+      {/* Bottom 2-Column Row: Department Comparison + Quick Actions */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs lg:col-span-7">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
+            <div className="flex items-center gap-2">
+              <BuildingIcon className="h-4 w-4 text-teal-700" />
+              <h2 className="font-display text-base font-bold text-slate-900">
+                Department-wise Comparison
               </h2>
-            </span>
-            <ArrowRightIcon className="h-4 w-4 text-indigo-700 transition-transform group-hover:translate-x-0.5" />
-          </div>
-          <p className="mt-2.5 text-sm text-slate-600">
-            Inspect institution-wide k-anonymized complaint cohorts and export
-            CSV/JSON reports.
-          </p>
-        </Link>
-
-        <Link
-          href="/management/audit-logs"
-          className="group rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2.5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-800">
-                <ClipboardCheckIcon className="h-4 w-4" />
-              </span>
-              <h2 className="text-base font-semibold text-slate-900 group-hover:text-indigo-900">
-                Administrative Audit Trail
-              </h2>
-            </span>
-            <ArrowRightIcon className="h-4 w-4 text-indigo-700 transition-transform group-hover:translate-x-0.5" />
-          </div>
-          <p className="mt-2.5 text-sm text-slate-600">
-            Review immutable administrative change records and audit log access
-            events (FR-036).
-          </p>
-        </Link>
-      </section>
-
-      {/* Institutional SLA, Escalation & Aggregate Overview (Governance Only) */}
-      <section className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <h2 className="font-display text-base font-semibold text-slate-900">
-              Active SLA &amp; Escalation Policy Targets
-            </h2>
+            </div>
             <Link
-              href="/management/reference-data"
-              className="text-xs font-semibold text-indigo-800 hover:underline"
+              href="/management/departments"
+              className="text-xs font-semibold text-teal-700 hover:underline"
             >
-              Configure &rarr;
+              Manage Departments &rarr;
             </Link>
           </div>
-          <ul className="divide-y divide-slate-100 pt-2 text-xs">
-            {snapshot.slaPolicies.slice(0, 6).map((pol, idx) => (
-              <li
-                key={`sla-${String(pol.id ?? idx)}`}
-                className="flex flex-wrap items-center justify-between gap-2 py-2.5"
-              >
-                <span className="font-semibold text-slate-900">
-                  Priority: {String(pol.priority_code ?? "Default")}
-                </span>
-                <span className="text-slate-600">
-                  Response: <strong>{String(pol.first_response_minutes ?? "—")}m</strong>{" "}
-                  &middot; Resolution:{" "}
-                  <strong>{String(pol.resolution_target_minutes ?? "—")}m</strong>
-                </span>
-              </li>
-            ))}
-          </ul>
-          {snapshot.escalationPolicies.length > 0 ? (
-            <div className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-600">
-              <p className="font-semibold text-slate-800">Escalation Tiers</p>
-              <div className="mt-1.5 flex flex-wrap gap-2">
-                {snapshot.escalationPolicies.slice(0, 4).map((esc, idx) => (
-                  <span
-                    key={`esc-${String(esc.id ?? idx)}`}
-                    className="rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1 text-[11px] font-semibold text-rose-900"
-                  >
-                    Level {String(esc.escalation_level ?? idx + 1)} &middot;{" "}
-                    {String(esc.trigger_after_minutes ?? "—")}m
-                  </span>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </div>
 
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <h2 className="font-display text-base font-semibold text-slate-900">
-              Institutional Case Cohort Snapshot
-            </h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 font-semibold uppercase tracking-wide text-slate-600">
+                <tr>
+                  <th className="px-4 py-3">Department</th>
+                  <th className="px-4 py-3">Total</th>
+                  <th className="px-4 py-3">Active</th>
+                  <th className="px-4 py-3">Resolved</th>
+                  <th className="px-4 py-3">SLA Compliance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {insights.departmentComparison.map((dept) => (
+                  <tr key={dept.departmentId} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-3 font-semibold text-slate-900">
+                      {dept.name}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-slate-800">
+                      {dept.totalCount === null ? (
+                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                          {supLabel}
+                        </span>
+                      ) : (
+                        dept.totalCount
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">
+                      {dept.activeCount === null ? supLabel : dept.activeCount}
+                    </td>
+                    <td className="px-4 py-3 text-emerald-700">
+                      {dept.resolvedCount === null ? supLabel : dept.resolvedCount}
+                    </td>
+                    <td className="px-4 py-3">
+                      {dept.slaCompliancePct === null ? (
+                        <span className="text-[11px] text-slate-500">
+                          {supLabel}
+                        </span>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-full rounded-full bg-teal-600"
+                              style={{ width: `${dept.slaCompliancePct}%` }}
+                            />
+                          </div>
+                          <span className="font-semibold text-slate-800">
+                            {dept.slaCompliancePct}%
+                          </span>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Quick Actions 2x2 Grid */}
+        <section
+          aria-label="Management quick actions"
+          className="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs lg:col-span-5"
+        >
+          <h2 className="font-display text-base font-bold text-slate-900">
+            Quick Actions
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Executive reporting, exports, governance audits &amp; user provisioning
+          </p>
+
+          <div className="mt-4 grid grid-cols-2 gap-3">
             <Link
               href="/management/reports"
-              className="text-xs font-semibold text-indigo-800 hover:underline"
+              className="flex flex-col justify-between rounded-2xl border border-teal-200 bg-teal-50/70 p-4 text-teal-950 transition-all hover:-translate-y-0.5 hover:border-teal-300 hover:shadow-sm"
             >
-              Full Reports &rarr;
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white/90 text-teal-700 shadow-2xs">
+                <BarChartIcon className="h-4 w-4" />
+              </span>
+              <div className="mt-3">
+                <p className="font-display text-sm font-bold">Generate Report</p>
+                <p className="mt-0.5 text-[11px] opacity-80">
+                  Open aggregate dashboard
+                </p>
+              </div>
+            </Link>
+
+            <ExportCsvQuickTile />
+
+            <Link
+              href="/management/audit-logs"
+              className="flex flex-col justify-between rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-indigo-950 transition-all hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-sm"
+            >
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white/90 text-indigo-700 shadow-2xs">
+                <ClipboardCheckIcon className="h-4 w-4" />
+              </span>
+              <div className="mt-3">
+                <p className="font-display text-sm font-bold">View Audit Logs</p>
+                <p className="mt-0.5 text-[11px] opacity-80">
+                  Immutable admin trail
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href="/management/roles"
+              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4 text-slate-900 transition-all hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm"
+            >
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white text-slate-700 shadow-2xs">
+                <UsersIcon className="h-4 w-4" />
+              </span>
+              <div className="mt-3">
+                <p className="font-display text-sm font-bold">Manage Users</p>
+                <p className="mt-0.5 text-[11px] opacity-80">
+                  Approve staff &amp; status
+                </p>
+              </div>
             </Link>
           </div>
-          <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              <dt className="font-semibold text-slate-500">Active / Open</dt>
-              <dd className="mt-1 font-display text-lg font-bold text-slate-900">
-                {analytics.openCount ?? supLabel}
-              </dd>
-            </div>
-            <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3">
-              <dt className="font-semibold text-rose-800">Escalated</dt>
-              <dd className="mt-1 font-display text-lg font-bold text-rose-950">
-                {analytics.escalatedCount ?? supLabel}
-              </dd>
-            </div>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
-              <dt className="font-semibold text-emerald-800">Resolved</dt>
-              <dd className="mt-1 font-display text-lg font-bold text-emerald-950">
-                {analytics.resolvedCount ?? supLabel}
-              </dd>
-            </div>
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3">
-              <dt className="font-semibold text-zinc-700">Closed</dt>
-              <dd className="mt-1 font-display text-lg font-bold text-zinc-900">
-                {analytics.closedCount ?? supLabel}
-              </dd>
-            </div>
-          </dl>
-          <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-            Per institutional separation-of-duties policy, Management views
-            anonymized cohort statistics and governs policies/roles without direct
-            complaint case mutation.
-          </p>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

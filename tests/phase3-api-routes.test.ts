@@ -11,7 +11,11 @@ import {
   RequestPasswordResetUseCase,
   SignInWithPasswordUseCase,
   SignOutUseCase,
+  GetMyProfileUseCase,
+  UpdateMyProfileUseCase,
   type VerifiedIdentityContext,
+  type UserProfileDetailsDto,
+  type ProfileRepositoryPort,
 } from "@/modules/identity";
 import {
   SubmitComplaintUseCase,
@@ -20,7 +24,9 @@ import {
   TransitionComplaintStatusUseCase,
   UpdateComplaintAttributesUseCase,
   SubmitClarificationUseCase,
+  ListHandlerNotesUseCase,
   type ComplaintRepositoryPort,
+  type HandlerNotesPort,
   type RawComplaintDetailRecord,
 } from "@/modules/complaints";
 import {
@@ -228,6 +234,66 @@ vi.mock("@/shared/infrastructure/composition", async (importOriginal) => {
     findVerifiedIdentityByUserId: async () => mockState.identity,
   };
 
+  let mockStoredFullName = "Mock Authenticated User";
+  let mockInAppPref = true;
+
+  const profileRepo: ProfileRepositoryPort = {
+    getProfileWithPreferences: async (actor) => ({
+      userId: actor.userId,
+      email: actor.email,
+      fullName: mockStoredFullName,
+      institutionalCode: "INST-2026-01",
+      primaryDepartmentId: actor.departmentId,
+      departmentName: "Computer Engineering",
+      departmentCode: "COMP",
+      courseProgram: "B.Tech Computer",
+      academicYear: "TY",
+      role: actor.role,
+      activeRoles: actor.activeRoles,
+      accountStatus: actor.accountStatus,
+      createdAt: "2026-11-29T00:00:00.000Z",
+      notificationPreferences: {
+        inAppEnabled: mockInAppPref,
+        emailEnabled: true,
+        channels: [
+          {
+            eventType: "status_changed",
+            label: "Complaint Status Updates",
+            inAppEnabled: mockInAppPref,
+            emailEnabled: true,
+          },
+        ],
+      },
+    }),
+    updateSafeProfileAndPreferences: async (actor, input) => {
+      if (input.fullName !== undefined) mockStoredFullName = input.fullName;
+      if (input.notificationPreferences?.inAppEnabled !== undefined) {
+        mockInAppPref = input.notificationPreferences.inAppEnabled;
+      }
+      if (input.notificationPreferences?.channels?.[0]) {
+        mockInAppPref = input.notificationPreferences.channels[0].inAppEnabled;
+      }
+      return profileRepo.getProfileWithPreferences(actor);
+    },
+  };
+
+  const notesPort: HandlerNotesPort = {
+    listScopedHandlerNotes: async ({ actorUserId }) => [
+      {
+        id: "note-1",
+        complaintId: "11111111-1111-4111-8111-111111111111",
+        trackingRef: "CMP-2026-NOTE1",
+        complaintTitle: "Projector flicker",
+        complaintStatus: "In progress",
+        departmentId: "77777777-7777-4777-8777-777777777777",
+        body: "Replaced HDMI cable on bench 2.",
+        authorId: actorUserId,
+        authorRoleSnapshot: "Faculty",
+        createdAt: "2026-12-01T10:00:00.000Z",
+      },
+    ],
+  };
+
   const assignmentRepo = {
     findTargetHandlerProfile: async () => ({
       userId: "66666666-6666-4666-8666-666666666666",
@@ -320,6 +386,8 @@ vi.mock("@/shared/infrastructure/composition", async (importOriginal) => {
         resolveCallerIdentity: () =>
           resolveIdentityUseCase.execute(mockState.authUserId),
         resolveIdentityUseCase,
+        getMyProfileUseCase: new GetMyProfileUseCase(profileRepo),
+        updateMyProfileUseCase: new UpdateMyProfileUseCase(profileRepo),
         submitComplaintUseCase: new SubmitComplaintUseCase(complaintRepo, policyLookup),
         listComplaintsUseCase: new ListComplaintsUseCase(complaintRepo),
         getComplaintDetailUseCase: new GetComplaintDetailUseCase(complaintRepo),
@@ -332,6 +400,7 @@ vi.mock("@/shared/infrastructure/composition", async (importOriginal) => {
           policyLookup
         ),
         submitClarificationUseCase: new SubmitClarificationUseCase(complaintRepo),
+        listHandlerNotesUseCase: new ListHandlerNotesUseCase(notesPort),
         assignComplaintUseCase: new AssignComplaintUseCase(assignmentRepo, complaintRepo),
         forwardComplaintUseCase: new ForwardComplaintUseCase(
           assignmentRepo,
@@ -500,6 +569,8 @@ import * as publicDepartmentsRoute from "@/app/api/public/departments/route";
 import * as authRegisterRoute from "@/app/api/auth/register/route";
 import * as authForgotPasswordRoute from "@/app/api/auth/forgot-password/route";
 import * as authLoginRoute from "@/app/api/auth/login/route";
+import * as profileRoute from "@/app/api/profile/route";
+import * as complaintNotesRoute from "@/app/api/complaints/notes/route";
 import * as cronEscalationsRoute from "@/app/api/internal/cron/escalations/route";
 import * as cronNotificationsRoute from "@/app/api/internal/cron/notifications/route";
 import * as cronStorageCleanupRoute from "@/app/api/internal/cron/storage-cleanup/route";
@@ -1257,5 +1328,117 @@ describe("Phase 3 — Cron Timing-Safe Authorization, Anti-Self-Elevation & Erro
     expect(loginJson.redirectPath).toBe("/student");
     expect(loginJson.roleMismatchNotice).toContain("Student");
     expect(loginJson.rememberMe).toBe(false);
+  });
+
+  it("enforces authentication, anti-self-elevation & safe edits on /api/profile and handler isolation on /api/complaints/notes", async () => {
+    // 1. Unauthenticated /api/profile returns 401
+    mockState.authUserId = null;
+    mockState.identity = null;
+    const unauthProfile = await profileRoute.GET(
+      makeReq("http://localhost:3000/api/profile")
+    );
+    expect(unauthProfile.status).toBe(401);
+
+    // 2. Authenticated Student GET /api/profile returns profile + no-store
+    mockState.authUserId = STUDENT_ID;
+    mockState.identity = {
+      userId: STUDENT_ID,
+      email: "student@rcpit.ac.in",
+      fullName: "Test Student",
+      role: "Student",
+      departmentId: null,
+      accountStatus: "active",
+      activeRoles: ["Student"],
+    };
+    const getProfRes = await profileRoute.GET(
+      makeReq("http://localhost:3000/api/profile")
+    );
+    expect(getProfRes.status).toBe(200);
+    expect(getProfRes.headers.get("cache-control")).toBe("no-store, private");
+    const profJson = (await getProfRes.json()) as UserProfileDetailsDto;
+    expect(profJson.role).toBe("Student");
+    expect(profJson.notificationPreferences.inAppEnabled).toBe(true);
+
+    // 3. PATCH /api/profile blocks self-elevation / department edits with 403
+    for (const forbiddenPayload of [
+      { role: "Director" },
+      { departmentId: "77777777-7777-4777-8777-777777777777" },
+      { accountStatus: "suspended" },
+      { email: "hijack@rcpit.ac.in" },
+    ]) {
+      const forbiddenRes = await profileRoute.PATCH(
+        makeReq("http://localhost:3000/api/profile", {
+          method: "PATCH",
+          body: forbiddenPayload,
+        })
+      );
+      expect(forbiddenRes.status).toBe(403);
+    }
+
+    // 4. PATCH /api/profile safely updates fullName + notification preferences
+    const okPatchRes = await profileRoute.PATCH(
+      makeReq("http://localhost:3000/api/profile", {
+        method: "PATCH",
+        body: {
+          fullName: "Aarav Deshmukh Updated",
+          notificationPreferences: {
+            channels: [
+              {
+                eventType: "status_changed",
+                inAppEnabled: false,
+                emailEnabled: true,
+              },
+            ],
+          },
+        },
+      })
+    );
+    expect(okPatchRes.status).toBe(200);
+    const patchedJson = (await okPatchRes.json()) as UserProfileDetailsDto;
+    expect(patchedJson.fullName).toBe("Aarav Deshmukh Updated");
+    expect(patchedJson.notificationPreferences.inAppEnabled).toBe(false);
+
+    // 5. GET /api/complaints/notes strictly forbids Student and Institutional Management
+    const stuNotes = await complaintNotesRoute.GET(
+      makeReq("http://localhost:3000/api/complaints/notes")
+    );
+    expect(stuNotes.status).toBe(403);
+
+    mockState.authUserId = MGMT_ID;
+    mockState.identity = {
+      userId: MGMT_ID,
+      email: "mgmt@rcpit.ac.in",
+      fullName: "Test Management",
+      role: "Institutional Management",
+      departmentId: null,
+      accountStatus: "active",
+      activeRoles: ["Institutional Management"],
+    };
+    const mgmtNotes = await complaintNotesRoute.GET(
+      makeReq("http://localhost:3000/api/complaints/notes")
+    );
+    expect(mgmtNotes.status).toBe(403);
+
+    // 6. Faculty receives scoped internal notes with no-store
+    mockState.authUserId = "66666666-6666-4666-8666-666666666666";
+    mockState.identity = {
+      userId: "66666666-6666-4666-8666-666666666666",
+      email: "faculty@rcpit.ac.in",
+      fullName: "Test Faculty",
+      role: "Faculty",
+      departmentId: "77777777-7777-4777-8777-777777777777",
+      accountStatus: "active",
+      activeRoles: ["Faculty"],
+    };
+    const facNotes = await complaintNotesRoute.GET(
+      makeReq("http://localhost:3000/api/complaints/notes")
+    );
+    expect(facNotes.status).toBe(200);
+    expect(facNotes.headers.get("cache-control")).toBe("no-store, private");
+    const notesPayload = (await facNotes.json()) as {
+      items: Array<{ trackingRef: string; body: string }>;
+    };
+    expect(notesPayload.items).toHaveLength(1);
+    expect(notesPayload.items[0]?.trackingRef).toBe("CMP-2026-NOTE1");
   });
 });

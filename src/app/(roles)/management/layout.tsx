@@ -9,13 +9,23 @@ export default async function ManagementLayout({
 }: {
   readonly children: ReactNode;
 }) {
-  const { actor } = await requireRoleAccess("Institutional Management");
+  const { actor, container } = await requireRoleAccess("Institutional Management");
+
+  const notifs = await container.listMyNotificationsUseCase.execute(actor, {
+    page: 1,
+    pageSize: 20,
+  });
+  const unreadNotifications = notifs.items.filter((n) => !n.readAt).length;
 
   return (
     <AppShell
       role={actor.role}
       userFullName={actor.fullName}
-      navItems={getRoleNavItems(actor.role)}
+      departmentLabel="Institutional Governance"
+      notificationsHref="/management/notifications"
+      navItems={
+        getRoleNavItems(actor.role, { unreadNotifications }) ?? []
+      }
     >
       {children}
     </AppShell>

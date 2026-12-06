@@ -41,10 +41,14 @@ export {
   ListPublicDepartmentsUseCase,
   RegisterAccountUseCase,
   RequestPasswordResetUseCase,
+  GetMyProfileUseCase,
+  UpdateMyProfileUseCase,
   oauthCallbackQuerySchema,
   passwordSignInSchema,
   registerAccountSchema,
   forgotPasswordSchema,
+  updateProfileSchema,
+  NOTIFICATION_PREF_EVENT_TYPES,
 } from "./application";
 export type {
   IdentityRepositoryPort,
@@ -54,4 +58,9 @@ export type {
   ValidatedRegisterAccountInput,
   RegistrationOutcome,
   OAuthOnboardingPort,
+  NotificationPrefEventType,
+  NotificationPreferenceChannelDto,
+  UserProfileDetailsDto,
+  UpdateProfileInput,
+  ProfileRepositoryPort,
 } from "./application";

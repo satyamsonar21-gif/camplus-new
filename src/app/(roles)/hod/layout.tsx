@@ -9,14 +9,34 @@ export default async function HodLayout({
 }: {
   readonly children: ReactNode;
 }) {
-  const { actor } = await requireRoleAccess("HOD");
+  const { actor, container } = await requireRoleAccess("HOD");
+
+  const [insights, notifs, taxonomy] = await Promise.all([
+    container.getDashboardInsightsUseCase.execute(actor),
+    container.listMyNotificationsUseCase.execute(actor, { page: 1, pageSize: 20 }),
+    actor.departmentId
+      ? container.listActiveReferenceTaxonomyUseCase.execute(actor)
+      : Promise.resolve(null),
+  ]);
+
+  const unreadNotifications = notifs.items.filter((n) => !n.readAt).length;
+  const deptName = taxonomy?.departments.find(
+    (d) => d.id === actor.departmentId
+  )?.name;
 
   return (
     <AppShell
       role={actor.role}
       userFullName={actor.fullName}
-      departmentLabel={actor.departmentId ? "Department Head" : null}
-      navItems={getRoleNavItems(actor.role)}
+      departmentLabel={deptName ?? null}
+      notificationsHref="/hod/notifications"
+      navItems={
+        getRoleNavItems(actor.role, {
+          unreadNotifications,
+          incoming: insights.operational.incoming,
+          escalated: insights.operational.escalated,
+        }) ?? []
+      }
     >
       {children}
     </AppShell>

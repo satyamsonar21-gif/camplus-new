@@ -2,20 +2,24 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import type { CampusRole } from "@/shared/domain";
-import { formatUtcToLocal, getRoleDisplayName, getRoleHomePath } from "../formatting";
+import {
+  formatUtcToLocal,
+  getRoleDisplayName,
+  getRoleHomePath,
+} from "../formatting";
 import { getRoleTheme } from "../theme/role-theme";
 import { AlertBanner, extractSafeApiError } from "./AlertBanner";
 import { Breadcrumbs } from "./Breadcrumbs";
 import {
   BellIcon,
-  HelpCircleIcon,
   LogOutIcon,
   MenuIcon,
   PortalNavIcon,
-  UserIcon,
+  SearchIcon,
+  ShieldCheckIcon,
   XIcon,
   type PortalNavIconKey,
 } from "./Icons";
@@ -26,6 +30,8 @@ export interface NavItem {
   readonly href: string;
   readonly label: string;
   readonly icon?: PortalNavIconKey;
+  readonly badge?: number;
+  readonly badgeTone?: "red" | "blue" | "emerald" | "amber";
 }
 
 export interface AppShellProps {
@@ -57,7 +63,142 @@ function inferNavIcon(item: NavItem): PortalNavIconKey {
   if (item.href.endsWith("/roles")) return "roles";
   if (item.href.endsWith("/audit-logs")) return "audit-logs";
   if (item.href.includes("/complaints")) return "complaints";
+  if (item.href.endsWith("/profile")) return "profile";
+  if (item.href.endsWith("/settings")) return "settings";
   return "overview";
+}
+
+function isNavItemActive(
+  itemHref: string,
+  allItems: readonly NavItem[],
+  pathname: string,
+  searchParams: ReadonlyURLSearchParamsLike
+): boolean {
+  const [targetPath, targetQuery = ""] = itemHref.split("?");
+  if (!targetPath) return false;
+
+  if (targetQuery) {
+    if (pathname !== targetPath) return false;
+    const targetParams = new URLSearchParams(targetQuery);
+    for (const [key, val] of targetParams.entries()) {
+      if (searchParams.get(key) !== val) return false;
+    }
+    return true;
+  }
+
+  const hasQuerySiblings = allItems.some(
+    (other) => other.href.startsWith(`${targetPath}?`)
+  );
+  if (hasQuerySiblings && pathname === targetPath) {
+    const curSearch = searchParams.toString();
+    return curSearch === "";
+  }
+
+  return (
+    pathname === targetPath ||
+    (targetPath !== allItems[0]?.href && pathname.startsWith(`${targetPath}/`))
+  );
+}
+
+interface ReadonlyURLSearchParamsLike {
+  get(name: string): string | null;
+  toString(): string;
+}
+
+const BADGE_CLASSES: Record<
+  NonNullable<NavItem["badgeTone"]>,
+  string
+> = {
+  red: "bg-rose-500 text-white",
+  blue: "bg-sky-500 text-white",
+  emerald: "bg-emerald-500 text-white",
+  amber: "bg-amber-400 text-slate-950",
+};
+
+function SidebarNavList({
+  scope,
+  role,
+  navItems,
+  themeActiveHex,
+  currentSearch,
+  onNavigate,
+}: {
+  readonly scope: "desktop" | "mobile";
+  readonly role: CampusRole;
+  readonly navItems: readonly NavItem[];
+  readonly themeActiveHex: string;
+  readonly currentSearch: string;
+  readonly onNavigate: (href: string) => void;
+}) {
+  const pathname = usePathname();
+  const prefersReducedMotion = useReducedMotion();
+  const layoutId = `app-shell-nav-pill-${scope}`;
+  const searchParams = new URLSearchParams(currentSearch);
+
+  return (
+    <LayoutGroup id={`nav-group-${scope}-${role}`}>
+      <nav aria-label={`${role} portal navigation`} className="space-y-1 px-3 py-3">
+        {navItems.map((item) => {
+          const active = isNavItemActive(
+            item.href,
+            navItems,
+            pathname,
+            searchParams
+          );
+          const iconKey = inferNavIcon(item);
+          const badgeClass = BADGE_CLASSES[item.badgeTone ?? "red"];
+
+          return (
+            <Link
+              key={`${item.href}-${item.label}`}
+              href={item.href}
+              onClick={() => onNavigate(item.href)}
+              className={`group relative flex items-center justify-between gap-2 overflow-hidden rounded-xl px-3.5 py-2.5 text-[13px] font-medium transition-colors duration-150 ${
+                active
+                  ? "text-white"
+                  : "text-white/75 hover:bg-white/10 hover:text-white"
+              }`}
+              aria-current={active ? "page" : undefined}
+            >
+              {active ? (
+                <motion.span
+                  layoutId={layoutId}
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0 }
+                      : { type: "spring", stiffness: 420, damping: 34 }
+                  }
+                  aria-hidden="true"
+                  style={{ backgroundColor: themeActiveHex }}
+                  className="absolute inset-0 rounded-xl shadow-sm"
+                />
+              ) : null}
+
+              <span className="relative z-10 flex min-w-0 items-center gap-2.5">
+                <PortalNavIcon
+                  name={iconKey}
+                  className={`h-4 w-4 shrink-0 transition-colors ${
+                    active ? "text-white" : "text-white/70 group-hover:text-white"
+                  }`}
+                />
+                <span className="truncate">{item.label}</span>
+              </span>
+
+              {typeof item.badge === "number" && item.badge > 0 ? (
+                <span
+                  className={`relative z-10 inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                    active ? "bg-white/25 text-white" : badgeClass
+                  }`}
+                >
+                  {item.badge > 99 ? "99+" : item.badge}
+                </span>
+              ) : null}
+            </Link>
+          );
+        })}
+      </nav>
+    </LayoutGroup>
+  );
 }
 
 export function AppShell({
@@ -73,16 +214,34 @@ export function AppShell({
   const prefersReducedMotion = useReducedMotion();
   const { pushToast } = useToast();
   const theme = getRoleTheme(role);
+  const homePath = getRoleHomePath(role);
+  const effectiveNotifHref = notificationsHref ?? `${homePath}/notifications`;
+  const effectiveProfileHref = `${homePath}/profile`;
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [pendingFromPath, setPendingFromPath] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [bellOpen, setBellOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [currentSearch, setCurrentSearch] = useState("");
+  const [navClickTick, setNavClickTick] = useState(0);
   const [notifications, setNotifications] = useState<
     readonly NotificationBellItem[]
   >([]);
   const [notifError, setNotifError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const syncSearch = () => {
+      setCurrentSearch(typeof window !== "undefined" ? window.location.search : "");
+    };
+    const timer = window.setTimeout(syncSearch, 0);
+    window.addEventListener("popstate", syncSearch);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("popstate", syncSearch);
+    };
+  }, [pathname, navClickTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -121,6 +280,34 @@ export function AppShell({
   }, [mobileNavOpen, bellOpen]);
 
   const unreadCount = notifications.filter((n) => !n.readAt).length;
+  const firstName = userFullName.trim().split(/\s+/)[0] || "User";
+  const initials =
+    userFullName
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((part) => part[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "CP";
+
+  function handleGlobalSearchSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const term = searchQuery.trim();
+    if (role === "Institutional Management") {
+      router.push(
+        term
+          ? `/management/departments?search=${encodeURIComponent(term)}`
+          : "/management/departments"
+      );
+      return;
+    }
+    router.push(
+      term
+        ? `${homePath}/complaints?search=${encodeURIComponent(term)}`
+        : `${homePath}/complaints`
+    );
+  }
 
   async function handleMarkRead(notificationId: number) {
     setNotifError(null);
@@ -170,7 +357,9 @@ export function AppShell({
     }
     const nowIso = new Date().toISOString();
     setNotifications((prev) =>
-      prev.map((item) => (markedSet.has(item.id) ? { ...item, readAt: nowIso } : item))
+      prev.map((item) =>
+        markedSet.has(item.id) ? { ...item, readAt: nowIso } : item
+      )
     );
     pushToast({
       variant: "info",
@@ -198,159 +387,105 @@ export function AppShell({
   }
 
   const brandHeader = (
-    <div className={`border-b border-slate-200/80 px-5 py-4 ${theme.headerGlow}`}>
-      <div className="flex items-center gap-3">
+    <div className="border-b border-white/10 px-5 py-5">
+      <Link href={homePath} className="flex items-center gap-3">
         <span
           aria-hidden="true"
-          className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-xs font-bold tracking-wider text-white shadow-sm ${theme.brandGradient}`}
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-slate-900 shadow-sm"
         >
-          CP
+          <ShieldCheckIcon className="h-5 w-5" />
         </span>
         <div className="min-w-0">
-          <p className="font-display truncate text-sm font-bold tracking-tight text-slate-900">
+          <p className="font-display truncate text-sm font-bold tracking-tight text-white">
             Campus Plus
           </p>
-          <p className="truncate text-[11px] font-medium text-slate-600">
-            RCPIT, Shirpur
+          <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug font-medium text-white/70">
+            Campus Complaint &amp; Resolution System
           </p>
         </div>
+      </Link>
+      <div className="mt-3.5 flex items-center justify-between gap-2 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-white/90">
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            style={{ backgroundColor: theme.activePillHex }}
+            className="h-2 w-2 shrink-0 rounded-full"
+          />
+          <span className="truncate">{getRoleDisplayName(role)}</span>
+        </span>
       </div>
-      <p
-        className={`mt-3 inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-[11px] font-semibold ${theme.rolePill}`}
-      >
-        <span
-          aria-hidden="true"
-          className={`h-1.5 w-1.5 rounded-full ${theme.roleDot}`}
-        />
-        <span>{getRoleDisplayName(role)}</span>
-      </p>
     </div>
   );
 
-  function renderNavContent(scope: "desktop" | "mobile") {
-    const layoutId = `app-shell-nav-pill-${scope}`;
-    return (
-      <LayoutGroup id={`nav-group-${scope}-${role}`}>
-        <nav aria-label={`${role} portal navigation`} className="space-y-1 p-3.5">
-          {navItems.map((item) => {
-            const active =
-              pathname === item.href ||
-              (item.href !== navItems[0]?.href && pathname.startsWith(item.href));
-            const iconKey = inferNavIcon(item);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => {
-                  setMobileNavOpen(false);
-                  if (pathname !== item.href) setPendingFromPath(pathname);
-                }}
-                className={`group relative flex items-center justify-between overflow-hidden rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors duration-150 ${
-                  active
-                    ? "text-white"
-                    : "text-slate-700 hover:bg-slate-100/90 hover:text-slate-900"
-                }`}
-                aria-current={active ? "page" : undefined}
-              >
-                {active ? (
-                  <motion.span
-                    layoutId={layoutId}
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0 }
-                        : { type: "spring", stiffness: 420, damping: 34 }
-                    }
-                    aria-hidden="true"
-                    className={`absolute inset-0 rounded-xl ${theme.navActivePill}`}
-                  />
-                ) : null}
+  const sidebarLogoutFooter = (
+    <div className="border-t border-white/10 p-3.5">
+      <button
+        type="button"
+        disabled={signingOut}
+        onClick={() => void handleSignOut()}
+        className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-white/85 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
+      >
+        <LogOutIcon className="h-4 w-4 shrink-0 text-white/75" />
+        <span>{signingOut ? "Signing out..." : "Logout"}</span>
+      </button>
+    </div>
+  );
 
-                <span className="relative z-10 flex min-w-0 items-center gap-2.5">
-                  <PortalNavIcon
-                    name={iconKey}
-                    className={`h-4 w-4 shrink-0 transition-colors ${
-                      active
-                        ? theme.navActiveIcon
-                        : `text-slate-500 ${theme.navHoverIcon}`
-                    }`}
-                  />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`relative z-10 h-1.5 w-1.5 shrink-0 rounded-full transition-all duration-150 ${
-                    active
-                      ? `scale-100 ${theme.navActiveDot}`
-                      : "scale-0 bg-slate-400 group-hover:scale-100"
-                  }`}
-                />
-              </Link>
-            );
-          })}
-        </nav>
-      </LayoutGroup>
+  function renderSidebarNav(scope: "desktop" | "mobile") {
+    const itemsWithLiveUnread = navItems.map((item) => {
+      if (
+        item.href.endsWith("/notifications") &&
+        item.badge === undefined &&
+        unreadCount > 0
+      ) {
+        return { ...item, badge: unreadCount, badgeTone: "red" as const };
+      }
+      return item;
+    });
+
+    return (
+      <SidebarNavList
+        scope={scope}
+        role={role}
+        navItems={itemsWithLiveUnread}
+        themeActiveHex={theme.activePillHex}
+        currentSearch={currentSearch}
+        onNavigate={(href) => {
+          setMobileNavOpen(false);
+          setNavClickTick((t) => t + 1);
+          const [, nextQuery = ""] = href.split("?");
+          setCurrentSearch(nextQuery ? `?${nextQuery}` : "");
+          if (pathname !== href.split("?")[0]) {
+            setPendingFromPath(pathname);
+          }
+        }}
+      />
     );
   }
-
-  const userFooter = (
-    <div className="border-t border-slate-200/80 bg-slate-50/80 p-4 text-xs text-slate-600">
-      <p className="truncate font-semibold text-slate-900">{userFullName}</p>
-      {departmentLabel ? (
-        <p className="mt-0.5 truncate text-slate-600">Dept: {departmentLabel}</p>
-      ) : null}
-      <p className="mt-1 text-[11px] text-slate-500">
-        Server-verified institutional access
-      </p>
-      <div className="mt-2.5 flex items-center gap-3 border-t border-slate-200/80 pt-2.5 text-[11px] font-semibold">
-        <Link
-          href="/profile"
-          onClick={() => {
-            setMobileNavOpen(false);
-            if (pathname !== "/profile") setPendingFromPath(pathname);
-          }}
-          className="inline-flex items-center gap-1 text-slate-700 transition-colors hover:text-indigo-900 hover:underline"
-        >
-          <UserIcon className="h-3.5 w-3.5 shrink-0" />
-          <span>Profile</span>
-        </Link>
-        <span aria-hidden="true" className="text-slate-300">
-          &middot;
-        </span>
-        <Link
-          href="/help"
-          onClick={() => {
-            setMobileNavOpen(false);
-            if (pathname !== "/help") setPendingFromPath(pathname);
-          }}
-          className="inline-flex items-center gap-1 text-slate-700 transition-colors hover:text-indigo-900 hover:underline"
-        >
-          <HelpCircleIcon className="h-3.5 w-3.5 shrink-0" />
-          <span>Help</span>
-        </Link>
-      </div>
-    </div>
-  );
 
   return (
     <div className="min-h-screen bg-[#f4f6fb] text-slate-900 lg:flex">
       <RouteProgressBar active={navPending} label="Navigating..." />
 
-      {/* Full-Height Fixed Desktop Left Sidebar (w-64) */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-200/90 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen">
+      {/* Role-Colored Dark Left Fixed Sidebar (w-64) */}
+      <aside
+        style={{ backgroundColor: theme.sidebarBgHex }}
+        className="hidden w-64 shrink-0 flex-col text-white shadow-xl lg:sticky lg:top-0 lg:flex lg:h-screen"
+      >
         {brandHeader}
-        <div className="flex-1 overflow-y-auto">{renderNavContent("desktop")}</div>
-        {userFooter}
+        <div className="flex-1 overflow-y-auto">{renderSidebarNav("desktop")}</div>
+        {sidebarLogoutFooter}
       </aside>
 
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md">
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
           <div
             aria-hidden="true"
             className={`h-0.5 w-full bg-gradient-to-r ${theme.topAccentStripe}`}
           />
-          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
-            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 aria-label="Toggle navigation menu"
@@ -364,87 +499,91 @@ export function AppShell({
                 ) : (
                   <MenuIcon className="h-4 w-4" />
                 )}
-                <span>{mobileNavOpen ? "Close" : "Menu"}</span>
-              </button>
-              <span
-                className={`inline-flex min-w-0 max-w-[145px] items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold sm:max-w-none ${theme.rolePill}`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${theme.roleDot}`}
-                />
-                <span className="truncate">{role}</span>
-              </span>
-              <span className="hidden truncate text-sm font-medium text-slate-700 sm:inline">
-                {userFullName}
-              </span>
-            </div>
-
-            <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2">
-              {notificationsHref ? (
-                <Link
-                  href={notificationsHref}
-                  onClick={() => {
-                    if (pathname !== notificationsHref) setPendingFromPath(pathname);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98] sm:px-3"
-                >
-                  <BellIcon className="h-3.5 w-3.5 shrink-0 text-slate-600" />
-                  <span className="sr-only sm:not-sr-only">Notifications</span>
-                  {unreadCount > 0 ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
-                      <span
-                        aria-hidden="true"
-                        className="h-1.5 w-1.5 animate-pulse rounded-full bg-white"
-                      />
-                      {unreadCount}
-                    </span>
-                  ) : null}
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  aria-expanded={bellOpen}
-                  aria-controls="header-notification-popover"
-                  onClick={() => setBellOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98] sm:px-3"
-                >
-                  <BellIcon className="h-3.5 w-3.5 shrink-0 text-slate-600" />
-                  <span className="sr-only sm:not-sr-only">Notifications</span>
-                  {unreadCount > 0 ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
-                      <span
-                        aria-hidden="true"
-                        className="h-1.5 w-1.5 animate-pulse rounded-full bg-white"
-                      />
-                      {unreadCount}
-                    </span>
-                  ) : null}
-                </button>
-              )}
-
-              <button
-                type="button"
-                disabled={signingOut}
-                onClick={() => void handleSignOut()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 transition-all hover:border-slate-400 hover:bg-slate-100 active:scale-[0.98] disabled:opacity-50 sm:px-3"
-              >
-                <LogOutIcon className="h-3.5 w-3.5 shrink-0 text-slate-600" />
                 <span className="sr-only sm:not-sr-only">
-                  {signingOut ? "Signing out..." : "Sign out"}
+                  {mobileNavOpen ? "Close" : "Menu"}
                 </span>
               </button>
 
+              <div className="min-w-0">
+                <p className="font-display truncate text-sm font-bold text-slate-900 sm:text-base">
+                  Welcome back, {firstName}!
+                </p>
+                <p className="hidden truncate text-xs text-slate-500 sm:block">
+                  Welcome, {userFullName} &middot; {getRoleDisplayName(role)}
+                  {departmentLabel ? ` (${departmentLabel})` : ""}
+                </p>
+              </div>
+            </div>
+
+            <div className="relative flex shrink-0 items-center gap-2 sm:gap-2.5">
+              {/* Global Search Trigger */}
+              <form
+                onSubmit={handleGlobalSearchSubmit}
+                role="search"
+                aria-label="Search complaints"
+                className="hidden items-center md:flex"
+              >
+                <div className="relative">
+                  <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      role === "Institutional Management"
+                        ? "Search departments..."
+                        : "Search tracking ref or title..."
+                    }
+                    className="w-52 rounded-xl border border-slate-200 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-800 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:bg-white focus:outline-none lg:w-64"
+                  />
+                </div>
+              </form>
+
+              {/* Notification Bell Popover Trigger */}
+              <button
+                type="button"
+                aria-label="Toggle notifications panel"
+                aria-expanded={bellOpen}
+                aria-controls="header-notification-popover"
+                onClick={() => setBellOpen((prev) => !prev)}
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98]"
+              >
+                <BellIcon className="h-4 w-4 text-slate-600" />
+                {unreadCount > 0 ? (
+                  <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                ) : null}
+              </button>
+
+              {/* User Avatar Badge linking directly to Role Profile */}
+              <Link
+                href={effectiveProfileHref}
+                aria-label={`Open ${userFullName} profile`}
+                title={`${userFullName} — Profile`}
+                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-xs font-bold tracking-wider shadow-xs transition-transform hover:scale-105 ${theme.avatarClass}`}
+              >
+                {initials}
+              </Link>
+
               <AnimatePresence>
-                {bellOpen && !notificationsHref ? (
+                {bellOpen ? (
                   <motion.section
                     id="header-notification-popover"
                     aria-label="Recent notifications"
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: -6, scale: 0.98 }}
+                    initial={
+                      prefersReducedMotion
+                        ? false
+                        : { opacity: 0, y: -6, scale: 0.98 }
+                    }
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4, scale: 0.98 }}
+                    exit={
+                      prefersReducedMotion
+                        ? undefined
+                        : { opacity: 0, y: -4, scale: 0.98 }
+                    }
                     transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                    className="absolute right-0 top-12 z-40 w-84 max-w-[90vw] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl"
+                    className="absolute right-0 top-12 z-40 w-80 max-w-[90vw] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl"
                   >
                     <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
                       <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-700">
@@ -455,7 +594,7 @@ export function AppShell({
                           <button
                             type="button"
                             onClick={() => void handleMarkAllVisibleRead()}
-                            className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-indigo-800 transition-colors hover:bg-indigo-50"
+                            className="rounded px-1.5 py-0.5 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-50"
                           >
                             Mark all read
                           </button>
@@ -477,13 +616,13 @@ export function AppShell({
                         No notifications yet.
                       </p>
                     ) : (
-                      <ul className="max-h-72 space-y-2 overflow-y-auto text-xs">
+                      <ul className="max-h-64 space-y-2 overflow-y-auto text-xs">
                         {notifications.map((item) => {
                           const canDeepLink =
                             Boolean(item.complaintId) &&
                             role !== "Institutional Management";
                           const complaintHref = canDeepLink
-                            ? `${getRoleHomePath(role)}/complaints/${item.complaintId}`
+                            ? `${homePath}/complaints/${item.complaintId}`
                             : null;
 
                           return (
@@ -492,7 +631,7 @@ export function AppShell({
                               className={`rounded-xl border p-2.5 transition-colors ${
                                 item.readAt
                                   ? "border-slate-200 bg-white text-slate-600"
-                                  : "border-indigo-200 bg-indigo-50/70 text-slate-900"
+                                  : "border-blue-200 bg-blue-50/60 text-slate-900"
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
@@ -506,13 +645,8 @@ export function AppShell({
                                   {complaintHref ? (
                                     <Link
                                       href={complaintHref}
-                                      onClick={() => {
-                                        setBellOpen(false);
-                                        if (pathname !== complaintHref) {
-                                          setPendingFromPath(pathname);
-                                        }
-                                      }}
-                                      className="mt-1 inline-block text-[11px] font-semibold text-indigo-800 hover:underline"
+                                      onClick={() => setBellOpen(false)}
+                                      className="mt-1 inline-block text-[11px] font-semibold text-blue-700 hover:underline"
                                     >
                                       View case &rarr;
                                     </Link>
@@ -522,7 +656,7 @@ export function AppShell({
                                   <button
                                     type="button"
                                     onClick={() => void handleMarkRead(item.id)}
-                                    className="shrink-0 rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-indigo-900 ring-1 ring-indigo-200 transition-colors hover:bg-indigo-50"
+                                    className="shrink-0 rounded-md bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-800 ring-1 ring-slate-200 transition-colors hover:bg-slate-50"
                                   >
                                     Mark read
                                   </button>
@@ -533,6 +667,15 @@ export function AppShell({
                         })}
                       </ul>
                     )}
+                    <div className="mt-2.5 border-t border-slate-100 pt-2 text-right">
+                      <Link
+                        href={effectiveNotifHref}
+                        onClick={() => setBellOpen(false)}
+                        className="text-xs font-semibold text-blue-700 hover:underline"
+                      >
+                        Open Notification Inbox &rarr;
+                      </Link>
+                    </div>
                   </motion.section>
                 ) : null}
               </AnimatePresence>
@@ -552,7 +695,7 @@ export function AppShell({
                 exit={prefersReducedMotion ? undefined : { opacity: 0 }}
                 transition={{ duration: 0.18 }}
                 onClick={() => setMobileNavOpen(false)}
-                className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[2px] lg:hidden"
+                className="fixed inset-0 z-40 bg-slate-950/45 backdrop-blur-[2px] lg:hidden"
               />
               <motion.div
                 key="mobile-drawer-panel"
@@ -560,25 +703,28 @@ export function AppShell({
                 role="dialog"
                 aria-modal="true"
                 aria-label="Navigation menu"
+                style={{ backgroundColor: theme.sidebarBgHex }}
                 initial={prefersReducedMotion ? false : { x: "-100%" }}
                 animate={{ x: 0 }}
                 exit={prefersReducedMotion ? undefined : { x: "-100%" }}
                 transition={{ type: "spring", stiffness: 360, damping: 34 }}
-                className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col bg-white shadow-2xl lg:hidden"
+                className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col text-white shadow-2xl lg:hidden"
               >
-                <div className="flex items-center justify-between border-b border-slate-200/80 pr-3">
-                  <div className="flex-1">{brandHeader}</div>
+                <div className="flex items-start justify-between pr-2">
+                  <div className="min-w-0 flex-1">{brandHeader}</div>
                   <button
                     type="button"
                     aria-label="Close navigation menu"
                     onClick={() => setMobileNavOpen(false)}
-                    className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                    className="mt-4 rounded-lg p-1.5 text-white/75 transition-colors hover:bg-white/10 hover:text-white"
                   >
                     <XIcon className="h-4 w-4" />
                   </button>
                 </div>
-                <div className="flex-1 overflow-y-auto">{renderNavContent("mobile")}</div>
-                {userFooter}
+                <div className="flex-1 overflow-y-auto">
+                  {renderSidebarNav("mobile")}
+                </div>
+                {sidebarLogoutFooter}
               </motion.div>
             </>
           ) : null}

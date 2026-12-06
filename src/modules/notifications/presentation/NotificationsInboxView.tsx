@@ -14,7 +14,7 @@ import type { PaginatedResult } from "@/shared/application";
 import type { NotificationItemDto } from "../application";
 
 export interface NotificationsInboxViewProps {
-  readonly complaintDetailBasePath: string;
+  readonly complaintDetailBasePath: string | null;
   readonly initialData: PaginatedResult<NotificationItemDto>;
 }
 
@@ -109,7 +109,7 @@ export function NotificationsInboxView({
             >
               {item.eventType}
             </p>
-            {item.complaintId ? (
+            {item.complaintId && complaintDetailBasePath ? (
               <Link
                 href={`${complaintDetailBasePath}/${item.complaintId}`}
                 className="text-xs font-medium text-indigo-800 hover:underline"

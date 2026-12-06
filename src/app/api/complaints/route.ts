@@ -18,6 +18,7 @@ const listQuerySchema = z.object({
   departmentId: z.string().uuid().optional(),
   categoryId: z.string().uuid().optional(),
   search: z.string().trim().max(120).optional(),
+  scope: z.enum(["assigned", "all"]).optional(),
 });
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -30,6 +31,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       departmentId: sp.get("departmentId") ?? undefined,
       categoryId: sp.get("categoryId") ?? undefined,
       search: sp.get("search") ?? undefined,
+      scope: sp.get("scope") ?? undefined,
     });
 
     const result = await container.listComplaintsUseCase.execute(

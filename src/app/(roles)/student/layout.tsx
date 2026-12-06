@@ -9,15 +9,27 @@ export default async function StudentLayout({
 }: {
   readonly children: ReactNode;
 }) {
-  const { actor } = await requireRoleAccess("Student");
+  const { actor, container } = await requireRoleAccess("Student");
+
+  const [notifs, taxonomy] = await Promise.all([
+    container.listMyNotificationsUseCase.execute(actor, { page: 1, pageSize: 20 }),
+    actor.departmentId
+      ? container.listActiveReferenceTaxonomyUseCase.execute(actor)
+      : Promise.resolve(null),
+  ]);
+
+  const unreadNotifications = notifs.items.filter((n) => !n.readAt).length;
+  const deptName = taxonomy?.departments.find(
+    (d) => d.id === actor.departmentId
+  )?.name;
 
   return (
     <AppShell
       role={actor.role}
       userFullName={actor.fullName}
-      departmentLabel={actor.departmentId ? "Assigned Dept" : null}
+      departmentLabel={deptName ?? null}
       notificationsHref="/student/notifications"
-      navItems={getRoleNavItems(actor.role)}
+      navItems={getRoleNavItems(actor.role, { unreadNotifications }) ?? []}
     >
       {children}
     </AppShell>

@@ -43,6 +43,59 @@ export interface ComplaintListFilters {
   readonly departmentId?: string;
   readonly categoryId?: string;
   readonly search?: string;
+  readonly scope?: "assigned" | "all";
+  readonly assignedToUserId?: string;
+}
+
+export interface HandlerNoteItemDto {
+  readonly id: string;
+  readonly complaintId: string;
+  readonly trackingRef: string;
+  readonly complaintTitle: string;
+  readonly complaintStatus: ComplaintStatus;
+  readonly departmentId: string;
+  readonly body: string;
+  readonly authorId: string;
+  readonly authorRoleSnapshot: string;
+  readonly createdAt: string;
+}
+
+export interface PersonalStatusSliceDto {
+  readonly key: string;
+  readonly label: string;
+  readonly count: number;
+  readonly tone: "amber" | "blue" | "violet" | "rose" | "emerald" | "slate";
+}
+
+export interface PersonalDashboardMetricsDto {
+  readonly totalCount: number;
+  readonly inProgressCount: number;
+  readonly awaitingInfoCount: number;
+  readonly resolvedCount: number;
+  readonly closedCount: number;
+  readonly newAssignmentsCount: number;
+  readonly underInvestigationCount: number;
+  readonly escalatedCount: number;
+  readonly firstActiveComplaintId: string | null;
+  readonly firstResolvedComplaintId: string | null;
+  readonly firstAwaitingInfoComplaintId: string | null;
+  readonly statusBreakdown: readonly PersonalStatusSliceDto[];
+  readonly recentComplaints: readonly ComplaintSummaryDto[];
+}
+
+export interface HandlerNotesPort {
+  listScopedHandlerNotes(input: {
+    readonly actorUserId: string;
+    readonly actorRole: VerifiedIdentityContext["role"];
+    readonly search?: string;
+  }): Promise<readonly HandlerNoteItemDto[]>;
+}
+
+export interface PersonalDashboardMetricsPort {
+  getPersonalDashboardMetrics(input: {
+    readonly actorUserId: string;
+    readonly actorRole: "Student" | "Faculty";
+  }): Promise<PersonalDashboardMetricsDto>;
 }
 
 export interface SubmitComplaintResultDto {
@@ -280,11 +333,15 @@ export class ListComplaintsUseCase {
   constructor(private readonly complaintRepo: ComplaintRepositoryPort) {}
 
   async execute(
-    _actor: VerifiedIdentityContext,
+    actor: VerifiedIdentityContext,
     filters: ComplaintListFilters,
     pagination: PaginationParams
   ): Promise<PaginatedResult<ComplaintSummaryDto>> {
-    return this.complaintRepo.listScopedComplaints(filters, pagination);
+    const scopedFilters: ComplaintListFilters =
+      actor.role === "Faculty" && filters.scope === "assigned"
+        ? { ...filters, assignedToUserId: actor.userId }
+        : filters;
+    return this.complaintRepo.listScopedComplaints(scopedFilters, pagination);
   }
 }
 
@@ -572,6 +629,49 @@ export class UpdateComplaintAttributesUseCase {
       expectedVersion: input.expectedVersion,
       priority: input.priority,
       categoryId: input.categoryId,
+    });
+  }
+}
+
+export class ListHandlerNotesUseCase {
+  constructor(private readonly notesPort: HandlerNotesPort) {}
+
+  async execute(
+    actor: VerifiedIdentityContext,
+    search?: string
+  ): Promise<readonly HandlerNoteItemDto[]> {
+    if (actor.role === "Student" || actor.role === "Institutional Management") {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Internal handler notes are strictly restricted to Faculty, HOD, and Director handlers.",
+        403
+      );
+    }
+
+    return this.notesPort.listScopedHandlerNotes({
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      search: search?.trim() || undefined,
+    });
+  }
+}
+
+export class GetPersonalDashboardMetricsUseCase {
+  constructor(private readonly metricsPort: PersonalDashboardMetricsPort) {}
+
+  async execute(
+    actor: VerifiedIdentityContext
+  ): Promise<PersonalDashboardMetricsDto> {
+    if (actor.role !== "Student" && actor.role !== "Faculty") {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Personal dashboard metrics are scoped to Student and Faculty portals.",
+        403
+      );
+    }
+    return this.metricsPort.getPersonalDashboardMetrics({
+      actorUserId: actor.userId,
+      actorRole: actor.role,
     });
   }
 }

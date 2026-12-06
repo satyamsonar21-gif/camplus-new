@@ -44,6 +44,8 @@ export {
   TransitionComplaintStatusUseCase,
   SubmitClarificationUseCase,
   UpdateComplaintAttributesUseCase,
+  ListHandlerNotesUseCase,
+  GetPersonalDashboardMetricsUseCase,
   submitComplaintSchema,
   transitionStatusSchema,
   submitClarificationSchema,
@@ -57,4 +59,9 @@ export type {
   SubmitClarificationResultDto,
   ComplaintReadScopePort,
   ComplaintRepositoryPort,
+  HandlerNoteItemDto,
+  HandlerNotesPort,
+  PersonalStatusSliceDto,
+  PersonalDashboardMetricsDto,
+  PersonalDashboardMetricsPort,
 } from "./application";

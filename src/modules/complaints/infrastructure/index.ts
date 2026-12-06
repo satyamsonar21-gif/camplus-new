@@ -7,6 +7,11 @@ import type {
   ComplaintListFilters,
   ComplaintRepositoryPort,
   ComplaintSummaryDto,
+  HandlerNoteItemDto,
+  HandlerNotesPort,
+  PersonalDashboardMetricsDto,
+  PersonalDashboardMetricsPort,
+  PersonalStatusSliceDto,
   SubmitClarificationResultDto,
   SubmitComplaintResultDto,
   TransitionComplaintResultDto,
@@ -17,7 +22,12 @@ import type {
   RawComplaintDetailRecord,
 } from "../domain";
 
-export class SupabaseComplaintRepository implements ComplaintRepositoryPort {
+export class SupabaseComplaintRepository
+  implements
+    ComplaintRepositoryPort,
+    HandlerNotesPort,
+    PersonalDashboardMetricsPort
+{
   constructor(private readonly supabase: SupabaseClient<Database>) {}
 
   async canReadComplaint(
@@ -119,7 +129,14 @@ export class SupabaseComplaintRepository implements ComplaintRepositoryPort {
       query = query.eq("status", filters.status);
     }
     if (filters.priority) {
-      query = query.eq("priority", filters.priority);
+      if (filters.priority === "Critical") {
+        query = query.in("priority", ["Urgent", "Critical"]);
+      } else {
+        query = query.eq("priority", filters.priority);
+      }
+    }
+    if (filters.assignedToUserId) {
+      query = query.eq("current_assignee_id", filters.assignedToUserId);
     }
     if (filters.departmentId) {
       query = query.eq("department_id", filters.departmentId);
@@ -379,6 +396,223 @@ export class SupabaseComplaintRepository implements ComplaintRepositoryPort {
       categoryId: data.category_id,
       version: data.version,
       updatedAt: data.updated_at,
+    };
+  }
+
+  async listScopedHandlerNotes(input: {
+    readonly actorUserId: string;
+    readonly actorRole:
+      | "Student"
+      | "Faculty"
+      | "HOD"
+      | "Director"
+      | "Institutional Management";
+    readonly search?: string;
+  }): Promise<readonly HandlerNoteItemDto[]> {
+    // Runs strictly under caller's RLS JWT (clarifications_select_scoped)
+    const { data: noteRows, error: notesErr } = await this.supabase
+      .from("complaint_clarifications")
+      .select(
+        "id, complaint_id, author_id, author_role_snapshot, message_type, visibility, body, created_at"
+      )
+      .eq("message_type", "handler_note")
+      .eq("visibility", "handlers_only")
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    if (notesErr) throw mapSupabaseError(notesErr, "Failed to load handler notes.");
+    const rows = noteRows ?? [];
+    if (rows.length === 0) return [];
+
+    const complaintIds = Array.from(new Set(rows.map((r) => r.complaint_id)));
+    const { data: compRows, error: compErr } = await this.supabase
+      .from("complaints")
+      .select("id, tracking_ref, title, status, department_id, current_assignee_id")
+      .in("id", complaintIds);
+
+    if (compErr) throw mapSupabaseError(compErr, "Failed to resolve note complaints.");
+
+    const complaintMap = new Map(
+      (compRows ?? []).map((c) => [c.id, c])
+    );
+
+    const searchLower = input.search?.toLowerCase() ?? "";
+    const results: HandlerNoteItemDto[] = [];
+
+    for (const n of rows) {
+      const comp = complaintMap.get(n.complaint_id);
+      if (!comp) continue;
+
+      if (
+        input.actorRole === "Faculty" &&
+        comp.current_assignee_id !== input.actorUserId &&
+        n.author_id !== input.actorUserId
+      ) {
+        continue;
+      }
+
+      if (searchLower) {
+        const matchesSearch =
+          n.body.toLowerCase().includes(searchLower) ||
+          comp.title.toLowerCase().includes(searchLower) ||
+          comp.tracking_ref.toLowerCase().includes(searchLower);
+        if (!matchesSearch) continue;
+      }
+
+      results.push({
+        id: n.id,
+        complaintId: comp.id,
+        trackingRef: comp.tracking_ref,
+        complaintTitle: comp.title,
+        complaintStatus: comp.status,
+        departmentId: comp.department_id,
+        body: n.body,
+        authorId: n.author_id,
+        authorRoleSnapshot: n.author_role_snapshot,
+        createdAt: n.created_at,
+      });
+    }
+
+    return results;
+  }
+
+  async getPersonalDashboardMetrics(input: {
+    readonly actorUserId: string;
+    readonly actorRole: "Student" | "Faculty";
+  }): Promise<PersonalDashboardMetricsDto> {
+    let query = this.supabase
+      .from("complaints")
+      .select(
+        "id, tracking_ref, title, status, priority, department_id, category_id, current_assignee_id, created_at, updated_at"
+      )
+      .order("updated_at", { ascending: false });
+
+    if (input.actorRole === "Student") {
+      query = query.eq("creator_id", input.actorUserId);
+    } else {
+      query = query.eq("current_assignee_id", input.actorUserId);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      throw mapSupabaseError(error, "Failed to load dashboard complaint metrics.");
+    }
+
+    const rows = data ?? [];
+    let submittedOrReviewCount = 0;
+    let newAssignmentsCount = 0;
+    let underInvestigationCount = 0;
+    let awaitingInfoCount = 0;
+    let escalatedCount = 0;
+    let resolvedOnlyCount = 0;
+    let closedCount = 0;
+
+    let firstActiveComplaintId: string | null = null;
+    let firstResolvedComplaintId: string | null = null;
+    let firstAwaitingInfoComplaintId: string | null = null;
+
+    for (const row of rows) {
+      switch (row.status) {
+        case "Submitted":
+        case "Under review":
+          submittedOrReviewCount += 1;
+          if (!firstActiveComplaintId) firstActiveComplaintId = row.id;
+          break;
+        case "Assigned":
+          newAssignmentsCount += 1;
+          if (!firstActiveComplaintId) firstActiveComplaintId = row.id;
+          break;
+        case "In progress":
+        case "Forwarded":
+          underInvestigationCount += 1;
+          if (!firstActiveComplaintId) firstActiveComplaintId = row.id;
+          break;
+        case "Awaiting information":
+          awaitingInfoCount += 1;
+          if (!firstAwaitingInfoComplaintId) {
+            firstAwaitingInfoComplaintId = row.id;
+          }
+          if (!firstActiveComplaintId) firstActiveComplaintId = row.id;
+          break;
+        case "Escalated":
+          escalatedCount += 1;
+          if (!firstActiveComplaintId) firstActiveComplaintId = row.id;
+          break;
+        case "Resolved":
+          resolvedOnlyCount += 1;
+          if (!firstResolvedComplaintId) firstResolvedComplaintId = row.id;
+          break;
+        case "Closed":
+          closedCount += 1;
+          break;
+      }
+    }
+
+    const inProgressTotal =
+      submittedOrReviewCount +
+      newAssignmentsCount +
+      underInvestigationCount +
+      escalatedCount;
+
+    const statusBreakdown: PersonalStatusSliceDto[] = [
+      {
+        key: "submitted_review",
+        label: "Submitted / Under Review",
+        count: submittedOrReviewCount,
+        tone: "slate",
+      },
+      {
+        key: "in_progress",
+        label: "In Progress",
+        count: newAssignmentsCount + underInvestigationCount,
+        tone: "blue",
+      },
+      {
+        key: "awaiting_info",
+        label: "Awaiting Response",
+        count: awaitingInfoCount,
+        tone: "amber",
+      },
+      {
+        key: "escalated",
+        label: "Escalated",
+        count: escalatedCount,
+        tone: "rose",
+      },
+      {
+        key: "resolved",
+        label: "Resolved & Closed",
+        count: resolvedOnlyCount + closedCount,
+        tone: "emerald",
+      },
+    ];
+
+    const recentComplaints: ComplaintSummaryDto[] = rows.slice(0, 6).map((r) => ({
+      id: r.id,
+      trackingRef: r.tracking_ref,
+      title: r.title,
+      status: r.status,
+      priority: r.priority,
+      departmentId: r.department_id,
+      categoryId: r.category_id,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+
+    return {
+      totalCount: rows.length,
+      inProgressCount: inProgressTotal,
+      awaitingInfoCount,
+      resolvedCount: resolvedOnlyCount + closedCount,
+      closedCount,
+      newAssignmentsCount,
+      underInvestigationCount: underInvestigationCount + escalatedCount,
+      escalatedCount,
+      firstActiveComplaintId,
+      firstResolvedComplaintId,
+      firstAwaitingInfoComplaintId,
+      statusBreakdown,
+      recentComplaints,
     };
   }
 }

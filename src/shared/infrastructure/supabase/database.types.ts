@@ -381,6 +381,26 @@ export interface Database {
           next_attempt_at?: string;
         }
       >;
+      user_notification_preferences: TableDef<
+        {
+          user_id: string;
+          event_type: string;
+          channel: "in_app" | "email";
+          enabled: boolean;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          event_type: string;
+          channel: "in_app" | "email";
+          enabled?: boolean;
+          updated_at?: string;
+        },
+        {
+          enabled?: boolean;
+          updated_at?: string;
+        }
+      >;
     };
     Views: Record<string, never>;
     Functions: {

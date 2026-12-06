@@ -23,6 +23,7 @@ import {
 } from "@/app/(roles)/_lib/role-guard";
 import {
   ComplaintDetailWorkspace,
+  HandlerNotesView,
   type AllowedTransitionView,
   type ComplaintTaxonomyView,
 } from "@/modules/complaints/presentation";
@@ -36,10 +37,13 @@ import {
   ComplaintTimeline,
   ComplaintWorkflowBriefing,
   ConflictModal,
+  DonutChartCard,
   KpiCard,
   LifecycleStepper,
   MotionProvider,
+  ProfileSettingsView,
   ToastProvider,
+  TrendLineChartCard,
   formatUtcToLocal,
   getRoleNavItems,
   getRoleTheme,
@@ -687,9 +691,104 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
     expect(shellHtml).toContain("Overview");
     expect(shellHtml).toContain("Submit Complaint");
     expect(shellHtml).toContain("<svg");
+    expect(shellHtml).toContain("#0f2e24");
+    expect(shellHtml).toContain("Campus Complaint &amp; Resolution System");
 
-    expect(getRoleTheme("Faculty").accentName).toBe("Teal / Emerald");
-    expect(getRoleTheme("Director").accentName).toBe("Violet / Deep Slate");
+    expect(getRoleTheme("Student").sidebarBgHex).toBe("#0f2e24");
+    expect(getRoleTheme("Faculty").sidebarBgHex).toBe("#0c1f3f");
+    expect(getRoleTheme("Faculty").accentName).toBe("Deep Navy / Blue");
+    expect(getRoleTheme("HOD").sidebarBgHex).toBe("#1e163b");
+    expect(getRoleTheme("Director").sidebarBgHex).toBe("#2b1d14");
+    expect(getRoleTheme("Director").accentName).toBe("Deep Espresso / Orange");
+    expect(getRoleTheme("Institutional Management").sidebarBgHex).toBe("#092e36");
+
+    const donutHtml = renderToStaticMarkup(
+      React.createElement(DonutChartCard, {
+        title: "Complaints by Category",
+        centerLabel: "Total",
+        totalCount: 12,
+        kThreshold: 5,
+        items: [
+          { key: "infra", label: "Infrastructure", count: 8, color: "#2563eb" },
+          { key: "hostel", label: "Hostel", count: null, suppressed: true, color: "#10b981" },
+        ],
+      })
+    );
+    expect(donutHtml).toContain("Complaints by Category");
+    expect(donutHtml).toContain("Infrastructure");
+    expect(donutHtml).toContain("Privacy k=5");
+
+    const trendHtml = renderToStaticMarkup(
+      React.createElement(TrendLineChartCard, {
+        title: "Complaints Trend (Last 6 Months)",
+        kThreshold: 5,
+        points: [
+          {
+            monthKey: "2026-11",
+            monthLabel: "Nov",
+            submittedCount: 6,
+            resolvedCount: 5,
+          },
+        ],
+      })
+    );
+    expect(trendHtml).toContain("Complaints Trend (Last 6 Months)");
+    expect(trendHtml).toContain("Submitted");
+    expect(trendHtml).toContain("Resolved");
+
+    const profileHtml = renderToStaticMarkup(
+      React.createElement(
+        ToastProvider,
+        null,
+        React.createElement(ProfileSettingsView, {
+          mode: "profile",
+          initialProfile: {
+            userId: "u-1",
+            email: "student@rcpit.ac.in",
+            fullName: "Ananya Sharma",
+            institutionalCode: "STU-101",
+            departmentName: "Computer Engineering",
+            departmentCode: "COMP",
+            courseProgram: "B.Tech",
+            academicYear: "TY",
+            role: "Student",
+            activeRoles: ["Student"],
+            accountStatus: "active",
+            createdAt: "2026-12-01T00:00:00.000Z",
+            notificationPreferences: {
+              inAppEnabled: true,
+              emailEnabled: true,
+              channels: [],
+            },
+          },
+        })
+      )
+    );
+    expect(profileHtml).toContain("My Profile");
+    expect(profileHtml).toContain("Ananya Sharma");
+    expect(profileHtml).toContain("STU-101");
+
+    const notesHtml = renderToStaticMarkup(
+      React.createElement(HandlerNotesView, {
+        detailBasePath: "/faculty/complaints",
+        initialNotes: [
+          {
+            id: "n-1",
+            complaintId: "c-1",
+            trackingRef: "CMP-2026-N1",
+            complaintTitle: "Broken projector",
+            complaintStatus: "In progress",
+            departmentId: "d-1",
+            body: "Checked VGA input port.",
+            authorId: "f-1",
+            authorRoleSnapshot: "Faculty",
+            createdAt: "2026-12-01T10:00:00.000Z",
+          },
+        ],
+      })
+    );
+    expect(notesHtml).toContain("CMP-2026-N1");
+    expect(notesHtml).toContain("Checked VGA input port.");
 
     const uiHtml = renderToStaticMarkup(
       React.createElement(
@@ -732,11 +831,22 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
     expect(bannerHtml).toContain("/student/complaints/aw-1");
     expect(bannerHtml).toContain("/student/complaints/res-1");
 
-    expect(getRoleNavItems("HOD").some((n) => n.href === "/hod/analytics")).toBe(true);
+    expect(getRoleNavItems("HOD")?.some((n) => n.href === "/hod/analytics")).toBe(true);
+    expect(getRoleNavItems("HOD")?.some((n) => n.href === "/hod/assign")).toBe(true);
+    expect(getRoleNavItems("HOD")?.some((n) => n.href === "/hod/workload")).toBe(true);
+    expect(getRoleNavItems("Student")?.some((n) => n.href === "/student/knowledge-base")).toBe(true);
+    expect(getRoleNavItems("Student")?.some((n) => n.href === "/student/faq")).toBe(true);
+    expect(getRoleNavItems("Faculty")?.some((n) => n.href === "/faculty/notes")).toBe(true);
+    expect(getRoleNavItems("Director")?.some((n) => n.href === "/director/departments")).toBe(true);
     expect(getRoleNavItems("Management" as CampusRole)).toBeUndefined();
     expect(
-      getRoleNavItems("Institutional Management").some(
+      getRoleNavItems("Institutional Management")?.some(
         (n) => n.href === "/management/audit-logs"
+      )
+    ).toBe(true);
+    expect(
+      getRoleNavItems("Institutional Management")?.some(
+        (n) => n.href === "/management/sla"
       )
     ).toBe(true);
     expect(

@@ -9,13 +9,27 @@ export default async function DirectorLayout({
 }: {
   readonly children: ReactNode;
 }) {
-  const { actor } = await requireRoleAccess("Director");
+  const { actor, container } = await requireRoleAccess("Director");
+
+  const [insights, notifs] = await Promise.all([
+    container.getDashboardInsightsUseCase.execute(actor),
+    container.listMyNotificationsUseCase.execute(actor, { page: 1, pageSize: 20 }),
+  ]);
+
+  const unreadNotifications = notifs.items.filter((n) => !n.readAt).length;
 
   return (
     <AppShell
       role={actor.role}
       userFullName={actor.fullName}
-      navItems={getRoleNavItems(actor.role)}
+      departmentLabel="Institution-Wide Authority"
+      notificationsHref="/director/notifications"
+      navItems={
+        getRoleNavItems(actor.role, {
+          unreadNotifications,
+          escalated: insights.operational.escalated,
+        }) ?? []
+      }
     >
       {children}
     </AppShell>

@@ -27,7 +27,7 @@ test.describe("[Stage 6] HOD Workflow — Forwarding & Department Analytics", ()
     await uiLogin(page, hod.email, bundle.sharedPassword);
 
     // Verify HOD dashboard KPIs & queue
-    await expect(page.locator("h1")).toContainText("Department Complaint Queue");
+    await expect(page.locator("h1")).toContainText("Department Oversight Dashboard");
     await expect(page.locator("main")).toContainText(trackingRef);
 
     // Open complaint and forward COMP -> IT
