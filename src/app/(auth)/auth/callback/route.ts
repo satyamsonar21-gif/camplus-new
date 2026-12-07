@@ -65,6 +65,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
     const targetUrl = new URL(resolvedRedirectPath, container.canonicalOrigin);
     const response = NextResponse.redirect(targetUrl);
+    if (outcome.accountStatus === "active") {
+      response.cookies.set("cp_just_logged_in", "1", {
+        path: "/",
+        maxAge: 60,
+        sameSite: "lax",
+        httpOnly: false,
+        secure: request.nextUrl.protocol === "https:",
+      });
+    }
     return applyNoStoreHeaders(
       response,
       correlationId,

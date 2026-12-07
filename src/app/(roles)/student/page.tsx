@@ -5,6 +5,8 @@ import {
   BellIcon,
   CheckCircleIcon,
   ClockIcon,
+  DashboardReveal,
+  DashboardRevealItem,
   DonutChartCard,
   InboxStackIcon,
   KpiCard,
@@ -38,70 +40,82 @@ export default async function StudentDashboardPage() {
   const catNameMap = new Map(
     taxonomy.categories.map((c) => [c.id, c.name])
   );
+  const resolvedBannerCount = metrics.recentComplaints.filter(
+    (c) => c.status === "Resolved"
+  ).length;
+  const hasActionRequired =
+    resolvedBannerCount + metrics.awaitingInfoCount > 0;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            Student Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Track submitted grievances, monitor status updates, and respond to
-            clarification requests.
-          </p>
+    <DashboardReveal>
+      <DashboardRevealItem>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+              Student Dashboard
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Track submitted grievances, monitor status updates, and respond to
+              clarification requests.
+            </p>
+          </div>
+          <Link
+            href="/student/submit"
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-md"
+          >
+            <PlusIcon className="h-4 w-4" />
+            <span>Submit Complaint</span>
+          </Link>
         </div>
-        <Link
-          href="/student/submit"
-          className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-all duration-150 hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-md"
-        >
-          <PlusIcon className="h-4 w-4" />
-          <span>Submit Complaint</span>
-        </Link>
-      </div>
+      </DashboardRevealItem>
 
       {/* 4 KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard
-          staggerIndex={0}
-          label="Total Complaints"
-          value={metrics.totalCount}
-          icon={<InboxStackIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={1}
-          label="In Progress"
-          value={metrics.inProgressCount}
-          tone="accent"
-          roleAccent="Student"
-          icon={<ClockIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={2}
-          label="Awaiting Response"
-          value={metrics.awaitingInfoCount}
-          tone={metrics.awaitingInfoCount > 0 ? "warning" : "default"}
-          icon={<BellIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={3}
-          label="Resolved"
-          value={metrics.resolvedCount}
-          icon={<CheckCircleIcon className="h-4 w-4" />}
-        />
-      </div>
+      <DashboardRevealItem>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <KpiCard
+            staggerIndex={0}
+            label="Total Complaints"
+            value={metrics.totalCount}
+            icon={<InboxStackIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={1}
+            label="In Progress"
+            value={metrics.inProgressCount}
+            tone="accent"
+            roleAccent="Student"
+            icon={<ClockIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={2}
+            label="Awaiting Response"
+            value={metrics.awaitingInfoCount}
+            tone={metrics.awaitingInfoCount > 0 ? "warning" : "default"}
+            icon={<BellIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={3}
+            label="Resolved"
+            value={metrics.resolvedCount}
+            icon={<CheckCircleIcon className="h-4 w-4" />}
+          />
+        </div>
+      </DashboardRevealItem>
 
-      <ActionRequiredBanner
-        resolvedCount={
-          metrics.recentComplaints.filter((c) => c.status === "Resolved").length
-        }
-        firstResolvedId={metrics.firstResolvedComplaintId}
-        awaitingInfoCount={metrics.awaitingInfoCount}
-        firstAwaitingInfoId={metrics.firstAwaitingInfoComplaintId}
-      />
+      {hasActionRequired ? (
+        <DashboardRevealItem>
+          <ActionRequiredBanner
+            resolvedCount={resolvedBannerCount}
+            firstResolvedId={metrics.firstResolvedComplaintId}
+            awaitingInfoCount={metrics.awaitingInfoCount}
+            firstAwaitingInfoId={metrics.firstAwaitingInfoComplaintId}
+          />
+        </DashboardRevealItem>
+      ) : null}
 
       {/* 2-Column Body */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <DashboardRevealItem>
+        <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: My Complaints */}
         <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs lg:col-span-7">
           <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -248,7 +262,8 @@ export default async function StudentDashboardPage() {
             )}
           </section>
         </div>
-      </div>
-    </div>
+        </div>
+      </DashboardRevealItem>
+    </DashboardReveal>
   );
 }

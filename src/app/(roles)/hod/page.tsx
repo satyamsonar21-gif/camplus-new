@@ -2,10 +2,13 @@ import Link from "next/link";
 import {
   ActivityIcon,
   AlertTriangleIcon,
+  AnimatedProgressBar,
   ArrowRightIcon,
   BarChartIcon,
   CheckCircleIcon,
   ClockIcon,
+  DashboardReveal,
+  DashboardRevealItem,
   DonutChartCard,
   InboxStackIcon,
   KpiCard,
@@ -91,66 +94,71 @@ export default async function HodDashboardPage() {
   );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            Department Oversight Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Triage incoming department complaints, balance faculty workloads,
-            and supervise SLA adherence.
-          </p>
+    <DashboardReveal>
+      <DashboardRevealItem>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+              Department Oversight Dashboard
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Triage incoming department complaints, balance faculty workloads,
+              and supervise SLA adherence.
+            </p>
+          </div>
+          <Link
+            href="/hod/assign"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-violet-700"
+          >
+            <UserPlusIcon className="h-4 w-4" />
+            <span>Assign Unassigned ({insights.operational.unassigned})</span>
+          </Link>
         </div>
-        <Link
-          href="/hod/assign"
-          className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-violet-700"
-        >
-          <UserPlusIcon className="h-4 w-4" />
-          <span>Assign Unassigned ({insights.operational.unassigned})</span>
-        </Link>
-      </div>
+      </DashboardRevealItem>
 
       {/* 5 KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <KpiCard
-          staggerIndex={0}
-          label="Incoming"
-          value={insights.operational.incoming}
-          tone="accent"
-          roleAccent="HOD"
-          icon={<InboxStackIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={1}
-          label="Unassigned"
-          value={insights.operational.unassigned}
-          tone={insights.operational.unassigned > 0 ? "warning" : "default"}
-          icon={<UserPlusIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={2}
-          label="In Progress"
-          value={insights.operational.inProgress}
-          icon={<ClockIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={3}
-          label="Resolved"
-          value={insights.operational.resolved}
-          icon={<CheckCircleIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={4}
-          label="Escalated"
-          value={insights.operational.escalated}
-          tone={insights.operational.escalated > 0 ? "danger" : "default"}
-          icon={<AlertTriangleIcon className="h-4 w-4" />}
-        />
-      </div>
+      <DashboardRevealItem>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <KpiCard
+            staggerIndex={0}
+            label="Incoming"
+            value={insights.operational.incoming}
+            tone="accent"
+            roleAccent="HOD"
+            icon={<InboxStackIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={1}
+            label="Unassigned"
+            value={insights.operational.unassigned}
+            tone={insights.operational.unassigned > 0 ? "warning" : "default"}
+            icon={<UserPlusIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={2}
+            label="In Progress"
+            value={insights.operational.inProgress}
+            icon={<ClockIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={3}
+            label="Resolved"
+            value={insights.operational.resolved}
+            icon={<CheckCircleIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={4}
+            label="Escalated"
+            value={insights.operational.escalated}
+            tone={insights.operational.escalated > 0 ? "danger" : "default"}
+            icon={<AlertTriangleIcon className="h-4 w-4" />}
+          />
+        </div>
+      </DashboardRevealItem>
 
       {/* 2-Column Body */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <DashboardRevealItem>
+        <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Incoming Complaints */}
         <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs lg:col-span-7">
           <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -259,7 +267,7 @@ export default async function HodDashboardPage() {
               </p>
             ) : (
               <ul className="space-y-3 text-xs">
-                {insights.facultyWorkload.slice(0, 5).map((member) => {
+                {insights.facultyWorkload.slice(0, 5).map((member, idx) => {
                   const pct = Math.round(
                     (member.activeAssignedCount / maxWorkload) * 100
                   );
@@ -274,9 +282,10 @@ export default async function HodDashboardPage() {
                         </span>
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-violet-600 transition-all"
-                          style={{ width: `${Math.max(4, pct)}%` }}
+                        <AnimatedProgressBar
+                          pct={Math.max(4, pct)}
+                          index={idx}
+                          className="h-full rounded-full bg-violet-600"
                         />
                       </div>
                     </li>
@@ -286,33 +295,36 @@ export default async function HodDashboardPage() {
             )}
           </section>
         </div>
-      </div>
+        </div>
+      </DashboardRevealItem>
 
       {/* Quick Actions Bar */}
-      <section
-        aria-label="HOD quick actions"
-        className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-      >
-        {quickActions.map((qa) => {
-          const IconComp = qa.icon;
-          return (
-            <Link
-              key={qa.label}
-              href={qa.href}
-              className={`rounded-2xl border p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:shadow-sm ${qa.tone}`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white/90 shadow-2xs">
-                  <IconComp className="h-4 w-4" />
-                </span>
-                <ArrowRightIcon className="h-4 w-4 opacity-70" />
-              </div>
-              <p className="mt-3 font-display text-sm font-bold">{qa.label}</p>
-              <p className="mt-0.5 text-xs opacity-80">{qa.description}</p>
-            </Link>
-          );
-        })}
-      </section>
-    </div>
+      <DashboardRevealItem>
+        <section
+          aria-label="HOD quick actions"
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          {quickActions.map((qa) => {
+            const IconComp = qa.icon;
+            return (
+              <Link
+                key={qa.label}
+                href={qa.href}
+                className={`rounded-2xl border p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:shadow-sm ${qa.tone}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white/90 shadow-2xs">
+                    <IconComp className="h-4 w-4" />
+                  </span>
+                  <ArrowRightIcon className="h-4 w-4 opacity-70" />
+                </div>
+                <p className="mt-3 font-display text-sm font-bold">{qa.label}</p>
+                <p className="mt-0.5 text-xs opacity-80">{qa.description}</p>
+              </Link>
+            );
+          })}
+        </section>
+      </DashboardRevealItem>
+    </DashboardReveal>
   );
 }

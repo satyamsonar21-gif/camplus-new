@@ -4,6 +4,8 @@ import {
   ArrowRightIcon,
   CheckCircleIcon,
   ClockIcon,
+  DashboardReveal,
+  DashboardRevealItem,
   FileTextIcon,
   KpiCard,
   MessageSquareIcon,
@@ -64,59 +66,64 @@ export default async function FacultyDashboardPage() {
   ] as const;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            Faculty Investigation Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Process assigned departmental complaints, record investigation notes,
-            and coordinate clarifications.
-          </p>
+    <DashboardReveal>
+      <DashboardRevealItem>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+              Faculty Investigation Dashboard
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Process assigned departmental complaints, record investigation notes,
+              and coordinate clarifications.
+            </p>
+          </div>
+          <Link
+            href="/faculty/complaints"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-blue-700"
+          >
+            <span>Open Full Queue</span>
+            <ArrowRightIcon className="h-4 w-4" />
+          </Link>
         </div>
-        <Link
-          href="/faculty/complaints"
-          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-blue-700"
-        >
-          <span>Open Full Queue</span>
-          <ArrowRightIcon className="h-4 w-4" />
-        </Link>
-      </div>
+      </DashboardRevealItem>
 
       {/* 4 KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard
-          staggerIndex={0}
-          label="New Assignments"
-          value={metrics.newAssignmentsCount}
-          tone="accent"
-          roleAccent="Faculty"
-          icon={<UserPlusIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={1}
-          label="Under Investigation"
-          value={metrics.underInvestigationCount}
-          icon={<ActivityIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={2}
-          label="Awaiting Response"
-          value={metrics.awaitingInfoCount}
-          tone={metrics.awaitingInfoCount > 0 ? "warning" : "default"}
-          icon={<ClockIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={3}
-          label="Resolved"
-          value={metrics.resolvedCount}
-          icon={<CheckCircleIcon className="h-4 w-4" />}
-        />
-      </div>
+      <DashboardRevealItem>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <KpiCard
+            staggerIndex={0}
+            label="New Assignments"
+            value={metrics.newAssignmentsCount}
+            tone="accent"
+            roleAccent="Faculty"
+            icon={<UserPlusIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={1}
+            label="Under Investigation"
+            value={metrics.underInvestigationCount}
+            icon={<ActivityIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={2}
+            label="Awaiting Response"
+            value={metrics.awaitingInfoCount}
+            tone={metrics.awaitingInfoCount > 0 ? "warning" : "default"}
+            icon={<ClockIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={3}
+            label="Resolved"
+            value={metrics.resolvedCount}
+            icon={<CheckCircleIcon className="h-4 w-4" />}
+          />
+        </div>
+      </DashboardRevealItem>
 
       {/* My Assigned Complaints Card */}
-      <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+      <DashboardRevealItem>
+        <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
         <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
             <h2 className="font-display text-base font-bold text-slate-900">
@@ -187,30 +194,33 @@ export default async function FacultyDashboardPage() {
             })}
           </ul>
         )}
-      </section>
+        </section>
+      </DashboardRevealItem>
 
       {/* Quick Actions 4-Tile Bar */}
-      <section aria-label="Faculty quick actions" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {quickActions.map((qa) => {
-          const IconComp = qa.icon;
-          return (
-            <Link
-              key={qa.label}
-              href={qa.href}
-              className={`rounded-2xl border p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:shadow-sm ${qa.tone}`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white/90 shadow-2xs">
-                  <IconComp className="h-4 w-4" />
-                </span>
-                <ArrowRightIcon className="h-4 w-4 opacity-70" />
-              </div>
-              <p className="mt-3 font-display text-sm font-bold">{qa.label}</p>
-              <p className="mt-0.5 text-xs opacity-80">{qa.description}</p>
-            </Link>
-          );
-        })}
-      </section>
-    </div>
+      <DashboardRevealItem>
+        <section aria-label="Faculty quick actions" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {quickActions.map((qa) => {
+            const IconComp = qa.icon;
+            return (
+              <Link
+                key={qa.label}
+                href={qa.href}
+                className={`rounded-2xl border p-4 shadow-2xs transition-all hover:-translate-y-0.5 hover:shadow-sm ${qa.tone}`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-white/90 shadow-2xs">
+                    <IconComp className="h-4 w-4" />
+                  </span>
+                  <ArrowRightIcon className="h-4 w-4 opacity-70" />
+                </div>
+                <p className="mt-3 font-display text-sm font-bold">{qa.label}</p>
+                <p className="mt-0.5 text-xs opacity-80">{qa.description}</p>
+              </Link>
+            );
+          })}
+        </section>
+      </DashboardRevealItem>
+    </DashboardReveal>
   );
 }

@@ -142,6 +142,21 @@ export {
   type RouteProgressBarProps,
 } from "./components/PageTransition";
 export {
+  PostLoginReveal,
+  resetPostLoginReveal,
+  usePostLoginActive,
+  isPostLoginRevealActive,
+  type PostLoginRevealProps,
+} from "./components/PostLoginReveal";
+export {
+  DashboardReveal,
+  DashboardRevealItem,
+  AnimatedProgressBar,
+  type DashboardRevealProps,
+  type DashboardRevealItemProps,
+  type AnimatedProgressBarProps,
+} from "./components/DashboardReveal";
+export {
   PublicLandingMobileNav,
   PublicUtilityShell,
 } from "./components/PublicUtilityShell";

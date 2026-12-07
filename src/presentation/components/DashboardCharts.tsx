@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { usePostLoginActive } from "./PostLoginReveal";
 
 export interface DonutSliceItem {
   readonly key: string;
@@ -38,6 +40,8 @@ export function DonutChartCard({
   items,
 }: DonutChartCardProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const postLoginDelay = usePostLoginActive() ? 0.38 : 0;
 
   const visibleSlices = items.filter(
     (item) => !item.suppressed && typeof item.count === "number" && item.count > 0
@@ -62,6 +66,7 @@ export function DonutChartCard({
       readonly value: number;
       readonly pct: number;
       readonly color: string;
+      readonly strokeLength: number;
       readonly dasharray: string;
       readonly dashoffset: number;
       readonly endOffset: number;
@@ -80,6 +85,7 @@ export function DonutChartCard({
         slice.color ||
         DEFAULT_DONUT_COLORS[idx % DEFAULT_DONUT_COLORS.length] ||
         "#2563eb",
+      strokeLength,
       dasharray: `${strokeLength} ${circumference}`,
       dashoffset: -prevOffset,
       endOffset: prevOffset + strokeLength,
@@ -137,8 +143,8 @@ export function DonutChartCard({
                 stroke="#f1f5f9"
                 strokeWidth="16"
               />
-              {renderedArcs.map((arc) => (
-                <circle
+              {renderedArcs.map((arc, idx) => (
+                <motion.circle
                   key={arc.key}
                   cx="70"
                   cy="70"
@@ -147,13 +153,26 @@ export function DonutChartCard({
                   stroke={arc.color}
                   strokeWidth={hoveredKey === arc.key ? "19" : "16"}
                   strokeDasharray={arc.dasharray}
-                  strokeDashoffset={arc.dashoffset}
-                  className="cursor-pointer transition-all duration-150"
+                  initial={
+                    prefersReducedMotion
+                      ? false
+                      : {
+                          strokeDashoffset: arc.dashoffset + arc.strokeLength,
+                          opacity: 0.15,
+                        }
+                  }
+                  animate={{ strokeDashoffset: arc.dashoffset, opacity: 1 }}
+                  transition={{
+                    duration: 0.7,
+                    delay: postLoginDelay + idx * 0.04,
+                    ease: "easeOut",
+                  }}
+                  className="cursor-pointer transition-[stroke-width] duration-150"
                   onMouseEnter={() => setHoveredKey(arc.key)}
                   onMouseLeave={() => setHoveredKey(null)}
                 >
                   <title>{`${arc.label}: ${arc.value} (${arc.pct}%)`}</title>
-                </circle>
+                </motion.circle>
               ))}
             </svg>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-3 text-center">
@@ -242,6 +261,8 @@ export function TrendLineChartCard({
   points,
 }: TrendLineChartCardProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const postLoginDelay = usePostLoginActive() ? 0.38 : 0;
 
   const numericValues = points.flatMap((p) => [
     p.submittedCount ?? 0,
@@ -273,8 +294,12 @@ export function TrendLineChartCard({
     return { ...p, x, ySub, yRes };
   });
 
-  const subPolyline = coords.map((c) => `${c.x},${c.ySub}`).join(" ");
-  const resPolyline = coords.map((c) => `${c.x},${c.yRes}`).join(" ");
+  const subPath = coords
+    .map((c, idx) => `${idx === 0 ? "M" : "L"}${c.x},${c.ySub}`)
+    .join(" ");
+  const resPath = coords
+    .map((c, idx) => `${idx === 0 ? "M" : "L"}${c.x},${c.yRes}`)
+    .join(" ");
   const hovered = hoveredIdx !== null ? coords[hoveredIdx] : null;
 
   return (
@@ -334,21 +359,35 @@ export function TrendLineChartCard({
 
           {coords.length > 1 ? (
             <>
-              <polyline
+              <motion.path
                 fill="none"
                 stroke="#2563eb"
                 strokeWidth="2.5"
                 strokeLinejoin="round"
                 strokeLinecap="round"
-                points={subPolyline}
+                d={subPath}
+                initial={prefersReducedMotion ? false : { pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{
+                  duration: 0.75,
+                  delay: postLoginDelay,
+                  ease: "easeOut",
+                }}
               />
-              <polyline
+              <motion.path
                 fill="none"
                 stroke="#10b981"
                 strokeWidth="2.5"
                 strokeLinejoin="round"
                 strokeLinecap="round"
-                points={resPolyline}
+                d={resPath}
+                initial={prefersReducedMotion ? false : { pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{
+                  duration: 0.75,
+                  delay: postLoginDelay + 0.08,
+                  ease: "easeOut",
+                }}
               />
             </>
           ) : null}
@@ -367,13 +406,22 @@ export function TrendLineChartCard({
                 height={plotH}
                 fill="transparent"
               />
-              <circle
+              <motion.circle
                 cx={c.x}
                 cy={c.ySub}
                 r={hoveredIdx === idx ? 5 : 3.5}
                 fill="#2563eb"
                 stroke="#ffffff"
                 strokeWidth="1.5"
+                initial={
+                  prefersReducedMotion ? false : { opacity: 0, scale: 0.5 }
+                }
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{
+                  duration: 0.24,
+                  delay: postLoginDelay + 0.56 + idx * 0.04,
+                  ease: "easeOut",
+                }}
               >
                 <title>
                   {`${c.monthLabel} Submitted: ${
@@ -382,14 +430,23 @@ export function TrendLineChartCard({
                       : c.submittedCount
                   }`}
                 </title>
-              </circle>
-              <circle
+              </motion.circle>
+              <motion.circle
                 cx={c.x}
                 cy={c.yRes}
                 r={hoveredIdx === idx ? 5 : 3.5}
                 fill="#10b981"
                 stroke="#ffffff"
                 strokeWidth="1.5"
+                initial={
+                  prefersReducedMotion ? false : { opacity: 0, scale: 0.5 }
+                }
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{
+                  duration: 0.24,
+                  delay: postLoginDelay + 0.62 + idx * 0.04,
+                  ease: "easeOut",
+                }}
               >
                 <title>
                   {`${c.monthLabel} Resolved: ${
@@ -398,7 +455,7 @@ export function TrendLineChartCard({
                       : c.resolvedCount
                   }`}
                 </title>
-              </circle>
+              </motion.circle>
               <text
                 x={c.x}
                 y={svgHeight - 8}

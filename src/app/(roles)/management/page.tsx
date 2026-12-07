@@ -1,11 +1,14 @@
 import Link from "next/link";
 import {
   ActivityIcon,
+  AnimatedProgressBar,
   BarChartIcon,
   BuildingIcon,
   CheckCircleIcon,
   ClipboardCheckIcon,
   ClockIcon,
+  DashboardReveal,
+  DashboardRevealItem,
   DonutChartCard,
   InboxStackIcon,
   KpiCard,
@@ -35,110 +38,117 @@ export default async function ManagementDashboardPage() {
   ).length;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            Institutional Governance Overview
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Institution-wide anonymized complaint metrics, SLA compliance,
-            departmental comparisons, and administrative controls.
-          </p>
-        </div>
+    <DashboardReveal>
+      <DashboardRevealItem>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+              Institutional Governance Overview
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Institution-wide anonymized complaint metrics, SLA compliance,
+              departmental comparisons, and administrative controls.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-teal-900">
-            <ShieldCheckIcon className="h-3.5 w-3.5 text-teal-700" />
-            <span>k-Anonymity Policy: k = {insights.kAnonymityThresholdApplied}</span>
-          </span>
-          {pendingRoleCount > 0 ? (
-            <Link
-              href="/management/roles"
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-amber-900 hover:bg-amber-100"
-            >
-              <span>{pendingRoleCount} Pending Role Request(s)</span>
-            </Link>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-teal-900">
+              <ShieldCheckIcon className="h-3.5 w-3.5 text-teal-700" />
+              <span>k-Anonymity Policy: k = {insights.kAnonymityThresholdApplied}</span>
+            </span>
+            {pendingRoleCount > 0 ? (
+              <Link
+                href="/management/roles"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-amber-900 hover:bg-amber-100"
+              >
+                <span>{pendingRoleCount} Pending Role Request(s)</span>
+              </Link>
+            ) : null}
+          </div>
         </div>
-      </div>
+      </DashboardRevealItem>
 
       {/* 5 KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <KpiCard
-          staggerIndex={0}
-          label="Total Complaints"
-          value={insights.cohorts.total ?? supLabel}
-          badge={
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-              {snapshot.departments.length} Depts
-            </span>
-          }
-          icon={<InboxStackIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={1}
-          label="Active"
-          value={insights.cohorts.active ?? supLabel}
-          tone="accent"
-          roleAccent="Institutional Management"
-          icon={<ActivityIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={2}
-          label="Resolved"
-          value={insights.cohorts.resolved ?? supLabel}
-          icon={<CheckCircleIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={3}
-          label="Avg. Resolution Time"
-          value={
-            insights.avgResolutionDays.suppressed
-              ? supLabel
-              : insights.avgResolutionDays.value !== null
-                ? `${insights.avgResolutionDays.value} Days`
-                : "—"
-          }
-          subtitle={`${insights.avgResolutionDays.sampleSize} resolved sampled`}
-          icon={<ClockIcon className="h-4 w-4" />}
-        />
-        <KpiCard
-          staggerIndex={4}
-          label="SLA Compliance"
-          value={
-            insights.slaCompliance.suppressed
-              ? supLabel
-              : insights.slaCompliance.pct !== null
-                ? `${insights.slaCompliance.pct}%`
-                : "—"
-          }
-          subtitle={`k = ${insights.kAnonymityThresholdApplied} cohort guard`}
-          icon={<ShieldCheckIcon className="h-4 w-4" />}
-        />
-      </div>
+      <DashboardRevealItem>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <KpiCard
+            staggerIndex={0}
+            label="Total Complaints"
+            value={insights.cohorts.total ?? supLabel}
+            badge={
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                {snapshot.departments.length} Depts
+              </span>
+            }
+            icon={<InboxStackIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={1}
+            label="Active"
+            value={insights.cohorts.active ?? supLabel}
+            tone="accent"
+            roleAccent="Institutional Management"
+            icon={<ActivityIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={2}
+            label="Resolved"
+            value={insights.cohorts.resolved ?? supLabel}
+            icon={<CheckCircleIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={3}
+            label="Avg. Resolution Time"
+            value={
+              insights.avgResolutionDays.suppressed
+                ? supLabel
+                : insights.avgResolutionDays.value !== null
+                  ? `${insights.avgResolutionDays.value} Days`
+                  : "—"
+            }
+            subtitle={`${insights.avgResolutionDays.sampleSize} resolved sampled`}
+            icon={<ClockIcon className="h-4 w-4" />}
+          />
+          <KpiCard
+            staggerIndex={4}
+            label="SLA Compliance"
+            value={
+              insights.slaCompliance.suppressed
+                ? supLabel
+                : insights.slaCompliance.pct !== null
+                  ? `${insights.slaCompliance.pct}%`
+                  : "—"
+            }
+            subtitle={`k = ${insights.kAnonymityThresholdApplied} cohort guard`}
+            icon={<ShieldCheckIcon className="h-4 w-4" />}
+          />
+        </div>
+      </DashboardRevealItem>
 
       {/* Middle 2-Column Charts Row */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <DonutChartCard
-          title="Complaints by Category"
-          subtitle="Institution category distribution with k-anonymity awareness"
-          centerLabel="Total"
-          totalCount={insights.cohorts.total}
-          kThreshold={insights.kAnonymityThresholdApplied}
-          items={insights.categoryBreakdown}
-        />
+      <DashboardRevealItem>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <DonutChartCard
+            title="Complaints by Category"
+            subtitle="Institution category distribution with k-anonymity awareness"
+            centerLabel="Total"
+            totalCount={insights.cohorts.total}
+            kThreshold={insights.kAnonymityThresholdApplied}
+            items={insights.categoryBreakdown}
+          />
 
-        <TrendLineChartCard
-          title="Complaints Trend (Last 6 Months)"
-          subtitle="Monthly Submitted vs. Resolved trajectory"
-          kThreshold={insights.kAnonymityThresholdApplied}
-          points={insights.monthlyTrend}
-        />
-      </div>
+          <TrendLineChartCard
+            title="Complaints Trend (Last 6 Months)"
+            subtitle="Monthly Submitted vs. Resolved trajectory"
+            kThreshold={insights.kAnonymityThresholdApplied}
+            points={insights.monthlyTrend}
+          />
+        </div>
+      </DashboardRevealItem>
 
       {/* Bottom 2-Column Row: Department Comparison + Quick Actions */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <DashboardRevealItem>
+        <div className="grid gap-6 lg:grid-cols-12">
         <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs lg:col-span-7">
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
             <div className="flex items-center gap-2">
@@ -167,7 +177,7 @@ export default async function ManagementDashboardPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {insights.departmentComparison.map((dept) => (
+                {insights.departmentComparison.map((dept, idx) => (
                   <tr key={dept.departmentId} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3 font-semibold text-slate-900">
                       {dept.name}
@@ -195,9 +205,10 @@ export default async function ManagementDashboardPage() {
                       ) : (
                         <div className="flex items-center gap-2">
                           <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
-                            <div
+                            <AnimatedProgressBar
+                              pct={dept.slaCompliancePct}
+                              index={idx}
                               className="h-full rounded-full bg-teal-600"
-                              style={{ width: `${dept.slaCompliancePct}%` }}
                             />
                           </div>
                           <span className="font-semibold text-slate-800">
@@ -274,7 +285,8 @@ export default async function ManagementDashboardPage() {
             </Link>
           </div>
         </section>
-      </div>
-    </div>
+        </div>
+      </DashboardRevealItem>
+    </DashboardReveal>
   );
 }

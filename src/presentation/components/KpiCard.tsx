@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { animate, motion, useReducedMotion } from "framer-motion";
 import type { CampusRole } from "@/shared/domain";
 import { getRoleTheme } from "../theme/role-theme";
+import { isPostLoginRevealActive, usePostLoginActive } from "./PostLoginReveal";
 
 export type KpiTone = "default" | "accent" | "warning" | "danger";
 
@@ -64,17 +65,23 @@ export function KpiCard({
   staggerIndex,
 }: KpiCardProps) {
   const prefersReducedMotion = useReducedMotion();
+  const postLoginDelay = usePostLoginActive() ? 0.38 : 0;
   const isNumeric = typeof value === "number" && Number.isFinite(value);
   const targetNum = isNumeric ? value : 0;
   const [animatedNum, setAnimatedNum] = useState<number>(targetNum);
+
+  const delaySec =
+    typeof staggerIndex === "number" ? Math.min(staggerIndex, 6) * 0.05 : 0;
 
   useEffect(() => {
     if (!isNumeric || prefersReducedMotion || targetNum <= 0) {
       return;
     }
+    const mountDelay = isPostLoginRevealActive() ? 0.38 : 0;
     const controls = animate(0, targetNum, {
-      duration: 0.55,
-      ease: [0.16, 1, 0.3, 1],
+      duration: 0.65,
+      delay: mountDelay + delaySec * 0.5,
+      ease: [0.22, 1, 0.36, 1],
       onUpdate: (latest) => {
         setAnimatedNum(Math.round(latest));
       },
@@ -82,7 +89,7 @@ export function KpiCard({
     return () => {
       controls.stop();
     };
-  }, [isNumeric, targetNum, prefersReducedMotion]);
+  }, [isNumeric, targetNum, prefersReducedMotion, delaySec]);
 
   const roleTheme = roleAccent ? getRoleTheme(roleAccent) : null;
   const baseStyles = TONE_CLASSES[tone];
@@ -95,9 +102,6 @@ export function KpiCard({
   const iconClass =
     tone === "accent" && roleTheme ? roleTheme.kpiAccentIcon : baseStyles.iconWrap;
 
-  const delaySec =
-    typeof staggerIndex === "number" ? Math.min(staggerIndex, 6) * 0.05 : 0;
-
   return (
     <motion.section
       aria-label={label}
@@ -108,7 +112,7 @@ export function KpiCard({
         type: "spring",
         stiffness: 360,
         damping: 30,
-        delay: delaySec,
+        delay: postLoginDelay + delaySec,
       }}
       className={`cp-card-elevated relative overflow-hidden rounded-2xl border p-4 transition-colors duration-200 hover:shadow-lg ${cardClass}`}
     >

@@ -200,6 +200,14 @@ export function LoginForm({
           ? typedPayload.redirectPath
           : "/";
 
+      if (typeof window !== "undefined" && target !== "/pending-approval") {
+        try {
+          window.sessionStorage.setItem("cp_just_logged_in", "1");
+        } catch {
+          // Ignore storage restrictions cleanly
+        }
+      }
+
       router.replace(target);
       router.refresh();
     } catch {

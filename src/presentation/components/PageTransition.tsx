@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 
 export interface PageTransitionProps {
   readonly children: ReactNode;
@@ -12,15 +12,15 @@ export function PageTransition({
   children,
   className = "",
 }: PageTransitionProps) {
+  const prefersReducedMotion = useReducedMotion();
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{
-        type: "spring",
-        stiffness: 340,
-        damping: 30,
-        mass: 0.78,
+        duration: 0.26,
+        ease: "easeOut",
       }}
       className={className}
     >

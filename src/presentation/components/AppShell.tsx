@@ -24,6 +24,7 @@ import {
   type PortalNavIconKey,
 } from "./Icons";
 import { RouteProgressBar } from "./PageTransition";
+import { PostLoginReveal, resetPostLoginReveal } from "./PostLoginReveal";
 import { useToast } from "./ToastProvider";
 
 export interface NavItem {
@@ -132,7 +133,6 @@ function SidebarNavList({
 }) {
   const pathname = usePathname();
   const prefersReducedMotion = useReducedMotion();
-  const layoutId = `app-shell-nav-pill-${scope}`;
   const searchParams = new URLSearchParams(currentSearch);
 
   return (
@@ -162,11 +162,11 @@ function SidebarNavList({
             >
               {active ? (
                 <motion.span
-                  layoutId={layoutId}
+                  layoutId="active-role-nav-pill"
                   transition={
                     prefersReducedMotion
                       ? { duration: 0 }
-                      : { type: "spring", stiffness: 420, damping: 34 }
+                      : { type: "spring", stiffness: 380, damping: 32 }
                   }
                   aria-hidden="true"
                   style={{ backgroundColor: themeActiveHex }}
@@ -376,6 +376,7 @@ export function AppShell({
         const payload = await res.json().catch(() => null);
         throw new Error(extractSafeApiError(payload, "Sign-out failed."));
       }
+      resetPostLoginReveal();
       router.replace("/login");
       router.refresh();
     } catch (err) {
@@ -465,6 +466,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-[#f4f6fb] text-slate-900 lg:flex">
+      <PostLoginReveal role={role} />
       <RouteProgressBar active={navPending} label="Navigating..." />
 
       {/* Role-Colored Dark Left Fixed Sidebar (w-64) */}
