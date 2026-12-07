@@ -896,6 +896,14 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
                 account_status: "pending_approval",
                 created_at: "2026-12-07T11:00:00.000Z",
               },
+              {
+                id: "u-zero-role-noreq",
+                email: "orphan@rcpit.ac.in",
+                full_name: "Orphan Staff",
+                primary_department_id: "11111111-1111-4111-8111-111111111111",
+                account_status: "pending_approval",
+                created_at: "2026-12-07T11:05:00.000Z",
+              },
             ],
             activeAssignments: [
               {
@@ -933,6 +941,9 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
     expect(roleConsoleHtml).toContain("Requested: Faculty · IT");
     expect(roleConsoleHtml).toContain("Approve Faculty");
     expect(roleConsoleHtml).toContain("Select");
+    expect(roleConsoleHtml).toContain("Assign Role");
+    expect(roleConsoleHtml).not.toContain("Set active for Prof. Meera");
+    expect(roleConsoleHtml).not.toContain("Set active for Orphan Staff");
   });
 });
 

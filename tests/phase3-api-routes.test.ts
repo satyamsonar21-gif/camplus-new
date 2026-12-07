@@ -268,8 +268,22 @@ vi.mock("@/shared/infrastructure/composition", async (importOriginal) => {
           alreadyHasExactActiveRole: false,
         };
       }
+      if (requestId === "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee") {
+        return {
+          requestId,
+          targetUserId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          targetEmail: "director@rcpit.ac.in",
+          roleId: "dddddddd-dddd-4ddd-8ddd-111111111111",
+          roleCode: "Director",
+          departmentId: null,
+          status: "pending",
+          alreadyHasExactActiveRole: false,
+        };
+      }
       return null;
     },
+    countActiveRolesForUser: async (targetUserId: string) =>
+      targetUserId === "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" ? 0 : 1,
     updateAccountStatusAndRevokeSessions: async (i) => ({
       userId: i.targetUserId,
       accountStatus: i.accountStatus,
@@ -1595,5 +1609,126 @@ describe("Phase 3 — Cron Timing-Safe Authorization, Anti-Self-Elevation & Erro
     expect(facLoginRes.status).toBe(200);
     const facLoginJson = (await facLoginRes.json()) as { redirectPath: string };
     expect(facLoginJson.redirectPath).toBe("/faculty");
+
+    // Director approval ALWAYS normalizes departmentId=null, and Set active on 0-role user is blocked (422)
+    mockState.authUserId = MGMT_ID;
+    mockState.identity = {
+      userId: MGMT_ID,
+      email: "mgmt@rcpit.ac.in",
+      fullName: "Admin User",
+      role: "Institutional Management",
+      departmentId: null,
+      accountStatus: "active",
+      activeRoles: ["Institutional Management"],
+    };
+
+    const dirApproveRes = await adminRoleAssignmentsRoute.POST(
+      makeReq("http://localhost:3000/api/admin/role-assignments", {
+        method: "POST",
+        body: {
+          action: "approve_request",
+          data: {
+            requestId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          },
+        },
+      })
+    );
+    expect(dirApproveRes.status).toBe(200);
+    const dirApproveJson = (await dirApproveRes.json()) as {
+      roleCode: string;
+      departmentId: string | null;
+      status: string;
+    };
+    expect(dirApproveJson).toMatchObject({
+      roleCode: "Director",
+      departmentId: null,
+      status: "approved",
+    });
+
+    const dirManualGrantRes = await adminRoleAssignmentsRoute.POST(
+      makeReq("http://localhost:3000/api/admin/role-assignments", {
+        method: "POST",
+        body: {
+          action: "grant_role",
+          data: {
+            targetUserId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            roleCode: "Director",
+            departmentId: "77777777-7777-4777-8777-777777777777",
+          },
+        },
+      })
+    );
+    expect(dirManualGrantRes.status).toBe(201);
+    const dirManualJson = (await dirManualGrantRes.json()) as {
+      roleCode: string;
+      departmentId: string | null;
+    };
+    expect(dirManualJson.departmentId).toBeNull();
+
+    const blockedSetActiveRes = await adminRoleAssignmentsRoute.POST(
+      makeReq("http://localhost:3000/api/admin/role-assignments", {
+        method: "POST",
+        body: {
+          action: "update_status",
+          data: {
+            targetUserId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            accountStatus: "active",
+          },
+        },
+      })
+    );
+    expect(blockedSetActiveRes.status).toBe(422);
+
+    // Director login resolves /director
+    mockState.oauthAccountStatus = "active";
+    mockState.oauthRole = "Director";
+    const dirLoginRes = await authLoginRoute.POST(
+      makeReq("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        body: {
+          email: "director@rcpit.ac.in",
+          password: "Password123!",
+          next: "/pending-approval",
+          selectedRole: "Student",
+        },
+      })
+    );
+    expect(dirLoginRes.status).toBe(200);
+    expect(((await dirLoginRes.json()) as { redirectPath: string }).redirectPath).toBe(
+      "/director"
+    );
+
+    // Registration: Director allowed with departmentId=null, Faculty blocked without departmentId
+    const dirRegRes = await authRegisterRoute.POST(
+      makeReq("http://localhost:3000/api/auth/register", {
+        method: "POST",
+        body: {
+          requestedRole: "Director",
+          fullName: "Dr. Director",
+          institutionalCode: "DIR-101",
+          email: "director.new@gmail.com",
+          departmentId: null,
+          password: "Password123",
+          acceptedTerms: true,
+        },
+      })
+    );
+    expect(dirRegRes.status).toBe(201);
+
+    const facNoDeptRegRes = await authRegisterRoute.POST(
+      makeReq("http://localhost:3000/api/auth/register", {
+        method: "POST",
+        body: {
+          requestedRole: "Faculty",
+          fullName: "Prof. Missing Dept",
+          institutionalCode: "FAC-NO-DEPT",
+          email: "fac.nodept@gmail.com",
+          departmentId: null,
+          password: "Password123",
+          acceptedTerms: true,
+        },
+      })
+    );
+    expect(facNoDeptRegRes.status).toBe(422);
   });
 });

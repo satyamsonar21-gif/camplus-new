@@ -159,6 +159,7 @@ export interface AdministrationRepositoryPort {
     grantedAt: string;
   }>;
   listRoleGovernanceDirectory(): Promise<RoleGovernanceDirectoryDto>;
+  countActiveRolesForUser?(targetUserId: string): Promise<number>;
   resolvePendingRoleRequest?(
     requestId: string
   ): Promise<PendingRoleRequestTargetDto | null>;
@@ -375,15 +376,24 @@ export class ProvisionUserRoleUseCase {
 
   async execute(actor: VerifiedIdentityContext, rawInput: unknown) {
     const input = provisionRoleSchema.parse(rawInput);
+    const normalizedDepartmentId =
+      input.roleCode === "Director" ||
+      input.roleCode === "Institutional Management"
+        ? null
+        : input.departmentId;
+
     assertCanProvisionRole({
       actorUserId: actor.userId,
       actorRole: actor.role,
       targetUserId: input.targetUserId,
       requestedRole: input.roleCode,
-      departmentId: input.departmentId,
+      departmentId: normalizedDepartmentId,
     });
 
-    return this.adminRepo.provisionUserRole(input);
+    return this.adminRepo.provisionUserRole({
+      ...input,
+      departmentId: normalizedDepartmentId,
+    });
   }
 }
 
@@ -404,6 +414,22 @@ export class ManageRoleGovernanceUseCase {
     assertManagementAdmin(actor);
     const input = updateAccountStatusSchema.parse(rawInput);
     assertNotSelfElevation(actor.userId, input.targetUserId, "Institutional Management");
+
+    if (
+      input.accountStatus === "active" &&
+      this.adminRepo.countActiveRolesForUser
+    ) {
+      const activeRoleCount = await this.adminRepo.countActiveRolesForUser(
+        input.targetUserId
+      );
+      if (activeRoleCount === 0) {
+        throw new ApplicationError(
+          "VALIDATION_ERROR",
+          "Cannot activate an account with 0 active role assignments. Approve their pending request or provision a role first.",
+          422
+        );
+      }
+    }
 
     return this.adminRepo.updateAccountStatusAndRevokeSessions({
       targetUserId: input.targetUserId,
@@ -448,12 +474,18 @@ export class ManageRoleGovernanceUseCase {
       );
     }
 
+    const effectiveDepartmentId =
+      pending.roleCode === "Director" ||
+      pending.roleCode === "Institutional Management"
+        ? null
+        : pending.departmentId;
+
     assertCanProvisionRole({
       actorUserId: actor.userId,
       actorRole: actor.role,
       targetUserId: pending.targetUserId,
       requestedRole: pending.roleCode,
-      departmentId: pending.departmentId,
+      departmentId: effectiveDepartmentId,
     });
 
     const resolvedReference =
@@ -467,7 +499,7 @@ export class ManageRoleGovernanceUseCase {
       const done = await this.adminRepo.completeApprovedRequestForExistingRole({
         requestId: input.requestId,
         targetUserId: pending.targetUserId,
-        departmentId: pending.departmentId,
+        departmentId: effectiveDepartmentId,
         actorUserId: actor.userId,
         roleCode: pending.roleCode,
         approvalReference: resolvedReference,
@@ -475,7 +507,7 @@ export class ManageRoleGovernanceUseCase {
       return {
         userId: pending.targetUserId,
         roleCode: pending.roleCode,
-        departmentId: pending.departmentId,
+        departmentId: effectiveDepartmentId,
         grantedAt: done.grantedAt,
         requestId: input.requestId,
         status: "approved",
@@ -485,7 +517,7 @@ export class ManageRoleGovernanceUseCase {
     const provisioned = await this.adminRepo.provisionUserRole({
       targetUserId: pending.targetUserId,
       roleCode: pending.roleCode,
-      departmentId: pending.departmentId,
+      departmentId: effectiveDepartmentId,
       approvalReference: resolvedReference,
       requestId: input.requestId,
     });

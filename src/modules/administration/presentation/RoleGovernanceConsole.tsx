@@ -87,6 +87,11 @@ export function RoleGovernanceConsole({
   const [approvalReference, setApprovalReference] = useState("");
   const [requestId, setRequestId] = useState("");
 
+  const isInstitutionWideRole =
+    roleCode === "Director" || roleCode === "Institutional Management";
+  const requiresDepartmentInForm =
+    roleCode === "Faculty" || roleCode === "HOD";
+
   const [statusTarget, setStatusTarget] = useState<{
     readonly userId: string;
     readonly fullName: string;
@@ -312,6 +317,14 @@ export function RoleGovernanceConsole({
     setErrorMessage(null);
     setWarningMessage(null);
     setSuccessMessage(null);
+
+    if (requiresDepartmentInForm && !departmentId) {
+      setErrorMessage(
+        `${roleCode} role provisioning requires selecting a department.`
+      );
+      return;
+    }
+
     setBusy(true);
     try {
       const res = await fetch("/api/admin/role-assignments", {
@@ -322,10 +335,7 @@ export function RoleGovernanceConsole({
           data: {
             targetUserId: targetUserId.trim(),
             roleCode,
-            departmentId:
-              roleCode === "Director" || roleCode === "Institutional Management"
-                ? null
-                : departmentId || null,
+            departmentId: isInstitutionWideRole ? null : departmentId || null,
             approvalReference: approvalReference.trim() || null,
             requestId: requestId.trim() || null,
           },
@@ -573,10 +583,14 @@ export function RoleGovernanceConsole({
               }
               className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800 transition-colors hover:bg-indigo-100 disabled:opacity-50"
             >
-              Select
+              {activeRoles.length === 0 && !primaryPending
+                ? "Assign Role"
+                : "Select"}
             </button>
-            {ACCOUNT_STATUSES.filter((s) => s !== currentStatus).map(
-              (nextStatus) => (
+            {ACCOUNT_STATUSES.filter(
+              (s) =>
+                s !== currentStatus && (s !== "active" || activeRoles.length > 0)
+            ).map((nextStatus) => (
                 <button
                   key={nextStatus}
                   type="button"
@@ -690,7 +704,18 @@ export function RoleGovernanceConsole({
             <select
               id={roleField}
               value={roleCode}
-              onChange={(e) => setRoleCode(e.target.value as CampusRole)}
+              onChange={(e) => {
+                const nextRole = e.target.value as CampusRole;
+                setRoleCode(nextRole);
+                if (
+                  nextRole !== "Director" &&
+                  nextRole !== "Institutional Management" &&
+                  !departmentId &&
+                  departments[0]?.id
+                ) {
+                  setDepartmentId(departments[0].id);
+                }
+              }}
               className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
             >
               {CAMPUS_ROLES.map((r) => (
@@ -705,20 +730,41 @@ export function RoleGovernanceConsole({
               htmlFor={deptField}
               className="block text-xs font-semibold text-slate-700"
             >
-              Department (Faculty / HOD / Student)
+              Department{" "}
+              {isInstitutionWideRole ? (
+                <span className="font-normal text-slate-500">
+                  (Institution-wide)
+                </span>
+              ) : (
+                "(Faculty / HOD / Student)"
+              )}
             </label>
             <select
               id={deptField}
-              value={departmentId}
+              disabled={busy || isInstitutionWideRole}
+              required={requiresDepartmentInForm}
+              value={isInstitutionWideRole ? "" : departmentId}
               onChange={(e) => setDepartmentId(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm disabled:bg-slate-100 disabled:text-slate-500"
             >
-              <option value="">None / Institution-wide</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name} ({d.code})
+              {isInstitutionWideRole ? (
+                <option value="">
+                  Institution-wide (no single department)
                 </option>
-              ))}
+              ) : (
+                <>
+                  <option value="">
+                    {requiresDepartmentInForm
+                      ? "Select department (required)"
+                      : "None / Institution-wide"}
+                  </option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} ({d.code})
+                    </option>
+                  ))}
+                </>
+              )}
             </select>
           </div>
           <div>
@@ -828,10 +874,15 @@ export function RoleGovernanceConsole({
                   }
                   className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
                 >
-                  Select
+                  {activeRoles.length === 0 && !primaryPending
+                    ? "Assign Role"
+                    : "Select"}
                 </button>
-                {ACCOUNT_STATUSES.filter((s) => s !== currentStatus).map(
-                  (nextStatus) => (
+                {ACCOUNT_STATUSES.filter(
+                  (s) =>
+                    s !== currentStatus &&
+                    (s !== "active" || activeRoles.length > 0)
+                ).map((nextStatus) => (
                     <button
                       key={nextStatus}
                       type="button"

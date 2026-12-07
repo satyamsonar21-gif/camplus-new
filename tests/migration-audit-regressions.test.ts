@@ -632,6 +632,74 @@ describe("Migration Audit Remediations — Infrastructure Adapter Regression Tes
     expect(identity?.activeRoles).toEqual(["HOD", "Student"]);
   });
 
+  it("SupabaseIdentityRepository resolves Director accounts whose department_id is null cleanly", async () => {
+    const dirClient = {
+      from: (table: string) => {
+        if (table === "user_profiles") {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    id: "dir-1",
+                    email: "director@campus.edu",
+                    full_name: "Dr. Director",
+                    primary_department_id: null,
+                    account_status: "active",
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "user_role_assignments") {
+          return {
+            select: () => ({
+              eq: () => ({
+                is: () => ({
+                  order: async () => ({
+                    data: [
+                      {
+                        role_id: "r-dir",
+                        department_id: null,
+                        granted_at: "2026-12-07T10:00:00Z",
+                      },
+                    ],
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "roles") {
+          return {
+            select: () => ({
+              in: async () => ({
+                data: [{ id: "r-dir", code: "Director" }],
+                error: null,
+              }),
+            }),
+          };
+        }
+        throw new Error(`Unexpected table ${table}`);
+      },
+    } as unknown as SupabaseClient<Database>;
+
+    const dirRepo = new SupabaseIdentityRepository(dirClient);
+    const dirIdentity = await dirRepo.findVerifiedIdentityByUserId("dir-1");
+    expect(dirIdentity).toEqual({
+      userId: "dir-1",
+      email: "director@campus.edu",
+      fullName: "Dr. Director",
+      role: "Director",
+      departmentId: null,
+      accountStatus: "active",
+      activeRoles: ["Director"],
+    });
+  });
+
   it("SupabaseOAuthOnboardingAdapter queries approved_identity_domains with normalized lowercase domain", async () => {
     const eqDomainSpy = vi.fn(() => ({
       eq: () => ({

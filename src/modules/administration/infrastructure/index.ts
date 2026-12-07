@@ -497,6 +497,28 @@ export class SupabaseAdministrationRepository
     }
   }
 
+  private async ensureUserAuthConfirmedAndUnbanned(
+    userId: string
+  ): Promise<void> {
+    const admin = createServiceRoleClient();
+    if (typeof admin?.auth?.admin?.updateUserById === "function") {
+      await admin.auth.admin.updateUserById(userId, {
+        email_confirm: true,
+        ban_duration: "none",
+      });
+    }
+  }
+
+  async countActiveRolesForUser(targetUserId: string): Promise<number> {
+    const { count, error } = await this.supabase
+      .from("user_role_assignments")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", targetUserId)
+      .is("revoked_at", null);
+    if (error) throw mapSupabaseError(error, "Failed to verify active roles.");
+    return count ?? 0;
+  }
+
   async provisionUserRole(input: {
     targetUserId: string;
     roleCode: CampusRole;
@@ -504,6 +526,11 @@ export class SupabaseAdministrationRepository
     approvalReference: string | null;
     requestId: string | null;
   }) {
+    const isInstitutionWide =
+      input.roleCode === "Director" ||
+      input.roleCode === "Institutional Management";
+    const effectiveDepartmentId = isInstitutionWide ? null : input.departmentId;
+
     const [{ data: roleRow, error: roleErr }, { data: targetProf }, { data: existingAssigns }] =
       await Promise.all([
         this.supabase
@@ -546,7 +573,9 @@ export class SupabaseAdministrationRepository
           (targetEmailLower.length > 0 &&
             req.target_email.trim().toLowerCase() === targetEmailLower);
         const deptMatches =
-          !req.department_id || req.department_id === (input.departmentId ?? null);
+          isInstitutionWide ||
+          !req.department_id ||
+          req.department_id === effectiveDepartmentId;
         return userMatches && deptMatches;
       });
       if (matched) {
@@ -554,10 +583,19 @@ export class SupabaseAdministrationRepository
       }
     }
 
+    // Ensure legacy Director/Management pending rows with non-null department_id do not trip rpc_provision_user_role's metadata equality check
+    if (effectiveRequestId && isInstitutionWide) {
+      await this.supabase
+        .from("role_provisioning_requests")
+        .update({ department_id: null })
+        .eq("id", effectiveRequestId)
+        .eq("status", "pending");
+    }
+
     const matchingExisting = (existingAssigns ?? []).find(
       (a) =>
         a.role_id === roleRow.id &&
-        (a.department_id ?? null) === (input.departmentId ?? null)
+        (a.department_id ?? null) === effectiveDepartmentId
     );
 
     if (matchingExisting) {
@@ -565,8 +603,8 @@ export class SupabaseAdministrationRepository
         .from("user_profiles")
         .update({
           account_status: "active",
-          ...(input.departmentId
-            ? { primary_department_id: input.departmentId }
+          ...(effectiveDepartmentId
+            ? { primary_department_id: effectiveDepartmentId }
             : {}),
         })
         .eq("id", input.targetUserId);
@@ -593,10 +631,12 @@ export class SupabaseAdministrationRepository
         }
       }
 
+      await this.ensureUserAuthConfirmedAndUnbanned(input.targetUserId);
+
       return {
         userId: input.targetUserId,
         roleCode: input.roleCode,
-        departmentId: input.departmentId,
+        departmentId: effectiveDepartmentId,
         grantedAt: matchingExisting.granted_at,
       };
     }
@@ -604,12 +644,14 @@ export class SupabaseAdministrationRepository
     const { data, error } = await this.supabase.rpc("rpc_provision_user_role", {
       p_target_user_id: input.targetUserId,
       p_role_code: input.roleCode,
-      p_department_id: input.departmentId,
+      p_department_id: effectiveDepartmentId,
       p_approval_reference: input.approvalReference,
       p_request_id: effectiveRequestId,
     });
 
     if (error) throw mapSupabaseError(error, "Failed to provision user role.");
+
+    await this.ensureUserAuthConfirmedAndUnbanned(input.targetUserId);
 
     const result = data as {
       user_id: string;
@@ -679,11 +721,14 @@ export class SupabaseAdministrationRepository
     }
 
     const targetUserId = profile?.id ?? req.target_user_id ?? null;
-    const resolvedDepartmentId =
-      req.department_id ??
-      (roleCode === "Faculty" || roleCode === "HOD"
-        ? profile?.primary_department_id ?? null
-        : null);
+    const isInstitutionWide =
+      roleCode === "Director" || roleCode === "Institutional Management";
+    const resolvedDepartmentId = isInstitutionWide
+      ? null
+      : req.department_id ??
+        (roleCode === "Faculty" || roleCode === "HOD"
+          ? profile?.primary_department_id ?? null
+          : null);
 
     let alreadyHasExactActiveRole = false;
     if (targetUserId) {
@@ -761,6 +806,8 @@ export class SupabaseAdministrationRepository
         approval_reference: input.approvalReference,
       },
     });
+
+    await this.ensureUserAuthConfirmedAndUnbanned(input.targetUserId);
 
     return { grantedAt: nowIso };
   }

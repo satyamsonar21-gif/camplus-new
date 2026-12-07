@@ -182,10 +182,16 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
         .update({ status: "consumed", target_user_id: user.id })
         .eq("id", pendingInvite.id);
 
+      const { data: inviteRoleRow } = await admin
+        .from("roles")
+        .select("code")
+        .eq("id", pendingInvite.requested_role_id)
+        .maybeSingle();
+
       return {
         userId: user.id,
         accountStatus: "active",
-        provisionedRole: pendingInvite.requested_role_id,
+        provisionedRole: (inviteRoleRow?.code as CampusRole | undefined) ?? null,
       };
     }
 
@@ -250,8 +256,9 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
     email: string,
     password: string
   ): Promise<AuthenticatedAuthUser> {
+    const normalizedEmail = email.trim().toLowerCase();
     const { data, error } = await this.supabase.auth.signInWithPassword({
-      email: email.toLowerCase(),
+      email: normalizedEmail,
       password,
     });
 
@@ -324,30 +331,51 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
     input: ValidatedRegisterAccountInput
   ): Promise<RegistrationOutcome> {
     const admin = createServiceRoleClient();
+    const normalizedEmail = input.email.trim().toLowerCase();
+    const normalizedCode = input.institutionalCode.trim();
+    const requiresDepartment =
+      input.requestedRole === "Student" ||
+      input.requestedRole === "Faculty" ||
+      input.requestedRole === "HOD";
+    const effectiveDepartmentId =
+      input.requestedRole === "Director" ||
+      input.requestedRole === "Institutional Management"
+        ? null
+        : input.departmentId;
 
-    // 1. Validate department is active before touching auth
-    const { data: deptRow, error: deptErr } = await admin
-      .from("departments")
-      .select("id, is_active")
-      .eq("id", input.departmentId)
-      .maybeSingle();
-
-    if (deptErr) {
-      throw mapSupabaseError(deptErr, "Failed to validate department.");
-    }
-    if (!deptRow || !deptRow.is_active) {
+    // 1. Validate department is active whenever required / provided before touching auth
+    if (requiresDepartment && !effectiveDepartmentId) {
       throw new ApplicationError(
         "VALIDATION_ERROR",
-        "Selected department is inactive or does not exist.",
+        `Please select an active department for ${input.requestedRole} registration.`,
         422
       );
+    }
+
+    if (effectiveDepartmentId) {
+      const { data: deptRow, error: deptErr } = await admin
+        .from("departments")
+        .select("id, is_active")
+        .eq("id", effectiveDepartmentId)
+        .maybeSingle();
+
+      if (deptErr) {
+        throw mapSupabaseError(deptErr, "Failed to validate department.");
+      }
+      if (!deptRow || !deptRow.is_active) {
+        throw new ApplicationError(
+          "VALIDATION_ERROR",
+          "Selected department is inactive or does not exist.",
+          422
+        );
+      }
     }
 
     // 2. Reject duplicate email / institutional code cleanly with 409 Conflict
     const { data: existingByEmail, error: emailLookupErr } = await admin
       .from("user_profiles")
       .select("id")
-      .ilike("email", input.email)
+      .ilike("email", normalizedEmail)
       .maybeSingle();
 
     if (emailLookupErr) {
@@ -364,7 +392,7 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
     const { data: existingByCode, error: codeLookupErr } = await admin
       .from("user_profiles")
       .select("id")
-      .ilike("institutional_code", input.institutionalCode)
+      .ilike("institutional_code", normalizedCode)
       .maybeSingle();
 
     if (codeLookupErr) {
@@ -381,15 +409,15 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
       );
     }
 
-    // 3. Create Supabase Auth identity cleanly
+    // 3. Create Supabase Auth identity cleanly with email_confirm: true
     const { data: createdAuth, error: createAuthErr } =
       await admin.auth.admin.createUser({
-        email: input.email,
+        email: normalizedEmail,
         password: input.password,
         email_confirm: true,
         user_metadata: {
           full_name: input.fullName,
-          institutional_code: input.institutionalCode,
+          institutional_code: normalizedCode,
         },
       });
 
@@ -441,7 +469,7 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
 
       // 4A. Controlled Student domain eligibility check (never auto-grants staff/admin roles)
       if (input.requestedRole === "Student") {
-        const domain = (input.email.split("@")[1] ?? "").trim().toLowerCase();
+        const domain = (normalizedEmail.split("@")[1] ?? "").trim().toLowerCase();
         let isEligibleStudentDomain = false;
 
         if (domain) {
@@ -466,10 +494,10 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
           .from("user_profiles")
           .insert({
             id: userId,
-            email: input.email,
+            email: normalizedEmail,
             full_name: input.fullName,
-            institutional_code: input.institutionalCode,
-            primary_department_id: input.departmentId,
+            institutional_code: normalizedCode,
+            primary_department_id: effectiveDepartmentId,
             course_program: input.courseProgram,
             academic_year: input.academicYear,
             account_status: isEligibleStudentDomain
@@ -535,13 +563,13 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
       // NEVER self-granted. Activate ONLY when a matching pre-approved request exists.
       const scopedDepartmentId =
         input.requestedRole === "Faculty" || input.requestedRole === "HOD"
-          ? input.departmentId
+          ? effectiveDepartmentId
           : null;
 
       const { data: approvedInvite, error: inviteErr } = await admin
         .from("role_provisioning_requests")
         .select("id, requested_role_id, department_id, reviewed_by")
-        .ilike("target_email", input.email)
+        .ilike("target_email", normalizedEmail)
         .eq("requested_role_id", requestedRoleId)
         .eq("status", "approved")
         .order("created_at", { ascending: false })
@@ -567,15 +595,17 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
         departmentMatchesInvite
       ) {
         const resolvedDept =
-          approvedInvite.department_id ?? scopedDepartmentId ?? input.departmentId;
+          scopedDepartmentId === null
+            ? null
+            : approvedInvite.department_id ?? scopedDepartmentId;
 
         const { error: profileErr } = await admin
           .from("user_profiles")
           .insert({
             id: userId,
-            email: input.email,
+            email: normalizedEmail,
             full_name: input.fullName,
-            institutional_code: input.institutionalCode,
+            institutional_code: normalizedCode,
             primary_department_id: resolvedDept,
             course_program: input.courseProgram,
             academic_year: input.academicYear,
@@ -594,7 +624,7 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
           .insert({
             user_id: userId,
             role_id: requestedRoleId,
-            department_id: approvedInvite.department_id ?? scopedDepartmentId,
+            department_id: resolvedDept,
             granted_by: approvedInvite.reviewed_by,
             is_bootstrap_student: false,
             approval_reference: `invite:${approvedInvite.id}`,
@@ -624,10 +654,10 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
         .from("user_profiles")
         .insert({
           id: userId,
-          email: input.email,
+          email: normalizedEmail,
           full_name: input.fullName,
-          institutional_code: input.institutionalCode,
-          primary_department_id: input.departmentId,
+          institutional_code: normalizedCode,
+          primary_department_id: scopedDepartmentId,
           course_program: input.courseProgram,
           academic_year: input.academicYear,
           account_status: "pending_approval",
@@ -643,7 +673,7 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
       const { data: reqRow, error: reqInsertErr } = await admin
         .from("role_provisioning_requests")
         .insert({
-          target_email: input.email,
+          target_email: normalizedEmail,
           target_user_id: userId,
           requested_role_id: requestedRoleId,
           department_id: scopedDepartmentId,
@@ -669,7 +699,7 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
         entity_id: reqRow.id,
         action_type: "PRIVILEGED_REGISTRATION_REQUESTED",
         after_snapshot: {
-          target_email: input.email,
+          target_email: normalizedEmail,
           requested_role: input.requestedRole,
           department_id: scopedDepartmentId,
         },

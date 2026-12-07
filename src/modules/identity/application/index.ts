@@ -38,7 +38,7 @@ export interface ValidatedRegisterAccountInput {
   readonly fullName: string;
   readonly institutionalCode: string;
   readonly email: string;
-  readonly departmentId: string;
+  readonly departmentId: string | null;
   readonly courseProgram: string | null;
   readonly academicYear: string | null;
   readonly password: string;
@@ -73,7 +73,7 @@ export interface OAuthOnboardingPort {
 }
 
 export const passwordSignInSchema = z.object({
-  email: z.string().trim().email(),
+  email: z.string().trim().toLowerCase().email(),
   password: z.string().min(6).max(256),
   selectedRole: z.enum(CAMPUS_ROLES).optional().nullable(),
   rememberMe: z.boolean().optional(),
@@ -84,7 +84,10 @@ export const registerAccountSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   institutionalCode: z.string().trim().min(2).max(64),
   email: z.string().trim().toLowerCase().email().max(255),
-  departmentId: z.string().uuid(),
+  departmentId: z
+    .union([z.string().uuid(), z.literal(""), z.null()])
+    .optional()
+    .transform((v) => (typeof v === "string" && v.trim().length > 0 ? v : null)),
   courseProgram: z.string().trim().max(120).optional().nullable(),
   academicYear: z.string().trim().max(60).optional().nullable(),
   password: z.string().min(8).max(256),
@@ -421,12 +424,31 @@ export class RegisterAccountUseCase {
       );
     }
 
+    const requiresDepartment =
+      parsed.data.requestedRole === "Student" ||
+      parsed.data.requestedRole === "Faculty" ||
+      parsed.data.requestedRole === "HOD";
+
+    const normalizedDepartmentId =
+      parsed.data.requestedRole === "Director" ||
+      parsed.data.requestedRole === "Institutional Management"
+        ? null
+        : parsed.data.departmentId ?? null;
+
+    if (requiresDepartment && !normalizedDepartmentId) {
+      throw new ApplicationError(
+        "VALIDATION_ERROR",
+        `Please select an active department for ${parsed.data.requestedRole} registration.`,
+        422
+      );
+    }
+
     return this.oauthPort.registerUserWithOnboarding({
       requestedRole: parsed.data.requestedRole,
       fullName: parsed.data.fullName,
       institutionalCode: parsed.data.institutionalCode,
-      email: parsed.data.email,
-      departmentId: parsed.data.departmentId,
+      email: parsed.data.email.trim().toLowerCase(),
+      departmentId: normalizedDepartmentId,
       courseProgram: parsed.data.courseProgram?.trim() || null,
       academicYear: parsed.data.academicYear?.trim() || null,
       password: parsed.data.password,

@@ -155,6 +155,9 @@ export function RegisterForm({
   }, []);
 
   const isStudent = requestedRole === "Student";
+  const isInstitutionWideRole =
+    requestedRole === "Director" ||
+    requestedRole === "Institutional Management";
   const selectedRoleOption =
     ROLE_OPTIONS.find((r) => r.role === requestedRole) ?? ROLE_OPTIONS[0]!;
   const strength = evaluatePasswordStrength(password);
@@ -182,7 +185,7 @@ export function RegisterForm({
       setErrorMessage("Please enter a valid institutional email address.");
       return;
     }
-    if (!departmentId) {
+    if (!isInstitutionWideRole && !departmentId) {
       setErrorMessage("Please select your institutional department.");
       return;
     }
@@ -214,7 +217,7 @@ export function RegisterForm({
           fullName: fullName.trim(),
           institutionalCode: institutionalCode.trim(),
           email: email.trim().toLowerCase(),
-          departmentId,
+          departmentId: isInstitutionWideRole ? null : departmentId,
           courseProgram: courseProgram.trim() || null,
           academicYear: academicYear.trim() || null,
           password,
@@ -455,18 +458,29 @@ export function RegisterForm({
                 htmlFor={deptId}
                 className="block text-sm font-semibold text-slate-800"
               >
-                Department <span className="text-rose-600">*</span>
+                Department{" "}
+                {isInstitutionWideRole ? (
+                  <span className="text-xs font-normal text-slate-500">
+                    (Institution-wide)
+                  </span>
+                ) : (
+                  <span className="text-rose-600">*</span>
+                )}
               </label>
               <select
                 id={deptId}
                 name="departmentId"
-                required
-                value={departmentId}
+                required={!isInstitutionWideRole}
+                value={isInstitutionWideRole ? "" : departmentId}
                 onChange={(e) => setDepartmentId(e.target.value)}
-                disabled={submitting || loadingDepartments}
+                disabled={submitting || loadingDepartments || isInstitutionWideRole}
                 className="mt-1.5 block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15 disabled:bg-slate-100"
               >
-                {departments.length === 0 ? (
+                {isInstitutionWideRole ? (
+                  <option value="">
+                    Institution-wide authority (no single department)
+                  </option>
+                ) : departments.length === 0 ? (
                   <option value="">
                     {loadingDepartments
                       ? "Loading departments..."
