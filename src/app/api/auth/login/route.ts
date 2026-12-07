@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { assertSafeInternalRedirect } from "@/modules/identity";
+import { resolvePostAuthenticationPath } from "@/modules/identity";
 import { getRoleHomePath } from "@/presentation/formatting";
 import type { CampusRole } from "@/shared/domain";
 import { createAuthCallbackContainer } from "@/shared/infrastructure/composition";
@@ -38,19 +38,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           typeof body?.rememberMe === "boolean" ? body.rememberMe : undefined,
       });
 
-    const defaultHome =
-      outcome.accountStatus === "active" && outcome.provisionedRole
-        ? getRoleHomePath(outcome.provisionedRole as CampusRole)
+    const provisionedRole = (outcome.provisionedRole as CampusRole | null) ?? null;
+    const roleHomePath =
+      outcome.accountStatus === "active" && provisionedRole
+        ? getRoleHomePath(provisionedRole)
         : "/pending-approval";
 
-    const redirectPath =
-      outcome.accountStatus !== "active"
-        ? "/pending-approval"
-        : assertSafeInternalRedirect(
-            nextPath,
-            container.canonicalOrigin,
-            defaultHome
-          );
+    const redirectPath = resolvePostAuthenticationPath({
+      accountStatus: outcome.accountStatus,
+      provisionedRole,
+      nextPath,
+      canonicalOrigin: container.canonicalOrigin,
+      roleHomePath,
+    });
 
     const roleMismatchNotice =
       outcome.accountStatus === "active" &&

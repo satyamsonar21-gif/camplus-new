@@ -229,6 +229,67 @@ export function assertSafeInternalRedirect(
   return `${resolved.pathname}${resolved.search}${resolved.hash}`;
 }
 
+const AUTH_HOLD_PATH_PREFIXES = [
+  "/login",
+  "/register",
+  "/pending-approval",
+  "/session-expired",
+  "/auth/",
+] as const;
+
+const ROLE_PORTAL_PREFIXES: readonly {
+  readonly role: CampusRole;
+  readonly prefix: string;
+}[] = [
+  { role: "Student", prefix: "/student" },
+  { role: "Faculty", prefix: "/faculty" },
+  { role: "HOD", prefix: "/hod" },
+  { role: "Director", prefix: "/director" },
+  { role: "Institutional Management", prefix: "/management" },
+];
+
+/**
+ * Resolves the authoritative post-authentication redirect path.
+ * Never bounces an active verified user back to `/pending-approval`, `/login`,
+ * `/register`, or another role's portal if a stale `next` param was supplied.
+ */
+export function resolvePostAuthenticationPath(input: {
+  readonly accountStatus: AccountStatus;
+  readonly provisionedRole: CampusRole | null;
+  readonly nextPath: string | null | undefined;
+  readonly canonicalOrigin: string;
+  readonly roleHomePath: string;
+}): string {
+  if (input.accountStatus !== "active" || !input.provisionedRole) {
+    return "/pending-approval";
+  }
+
+  const safeNext = assertSafeInternalRedirect(
+    input.nextPath,
+    input.canonicalOrigin,
+    input.roleHomePath
+  );
+
+  if (
+    safeNext === "/" ||
+    AUTH_HOLD_PATH_PREFIXES.some((prefix) => safeNext.startsWith(prefix))
+  ) {
+    return input.roleHomePath;
+  }
+
+  const targetedPortal = ROLE_PORTAL_PREFIXES.find(
+    (portal) =>
+      safeNext === portal.prefix ||
+      safeNext.startsWith(`${portal.prefix}/`) ||
+      safeNext.startsWith(`${portal.prefix}?`)
+  );
+  if (targetedPortal && targetedPortal.role !== input.provisionedRole) {
+    return input.roleHomePath;
+  }
+
+  return safeNext;
+}
+
 export const CAMPUS_ROLE_PRECEDENCE: Record<CampusRole, number> = {
   "Institutional Management": 5,
   Director: 4,

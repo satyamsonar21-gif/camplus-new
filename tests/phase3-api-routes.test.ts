@@ -207,10 +207,69 @@ vi.mock("@/shared/infrastructure/composition", async (importOriginal) => {
       grantedAt: "2026-11-29T12:00:00.000Z",
     }),
     listRoleGovernanceDirectory: async () => ({
-      profiles: [],
+      profiles: [
+        {
+          id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          email: "soham21@gmail.com",
+          full_name: "Soham",
+          primary_department_id: "77777777-7777-4777-8777-777777777777",
+          account_status: "pending_approval",
+          created_at: "2026-12-07T10:57:42.000Z",
+        },
+      ],
       activeAssignments: [],
-      provisioningRequests: [],
+      provisioningRequests: [
+        {
+          id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          target_email: "soham21@gmail.com",
+          target_user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          requested_role_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          requested_role_code: "HOD",
+          department_id: "77777777-7777-4777-8777-777777777777",
+          department_code: "COMP",
+          department_name: "Computer Engineering",
+          status: "pending",
+          created_at: "2026-12-07T10:57:42.000Z",
+        },
+      ],
+      roles: [
+        { id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", code: "HOD" },
+      ],
+      departments: [
+        {
+          id: "77777777-7777-4777-8777-777777777777",
+          code: "COMP",
+          name: "Computer Engineering",
+        },
+      ],
     }),
+    resolvePendingRoleRequest: async (requestId: string) => {
+      if (requestId === "dddddddd-dddd-4ddd-8ddd-dddddddddddd") {
+        return {
+          requestId,
+          targetUserId: MGMT_ID,
+          targetEmail: "mgmt@rcpit.ac.in",
+          roleId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          roleCode: "Director",
+          departmentId: null,
+          status: "pending",
+          alreadyHasExactActiveRole: false,
+        };
+      }
+      if (requestId === "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb") {
+        return {
+          requestId,
+          targetUserId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          targetEmail: "soham21@gmail.com",
+          roleId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          roleCode: "HOD",
+          departmentId: "77777777-7777-4777-8777-777777777777",
+          status: "pending",
+          alreadyHasExactActiveRole: false,
+        };
+      }
+      return null;
+    },
     updateAccountStatusAndRevokeSessions: async (i) => ({
       userId: i.targetUserId,
       accountStatus: i.accountStatus,
@@ -1440,5 +1499,101 @@ describe("Phase 3 — Cron Timing-Safe Authorization, Anti-Self-Elevation & Erro
     };
     expect(notesPayload.items).toHaveLength(1);
     expect(notesPayload.items[0]?.trackingRef).toBe("CMP-2026-NOTE1");
+  });
+
+  it("supports 1-click role request approval, enriched directory listing, and hardened post-login redirects", async () => {
+    mockState.authUserId = MGMT_ID;
+    mockState.identity = {
+      userId: MGMT_ID,
+      email: "mgmt@rcpit.ac.in",
+      fullName: "Admin User",
+      role: "Institutional Management",
+      departmentId: null,
+      accountStatus: "active",
+      activeRoles: ["Institutional Management"],
+    };
+
+    const dirRes = await adminRoleAssignmentsRoute.GET(
+      makeReq("http://localhost:3000/api/admin/role-assignments")
+    );
+    expect(dirRes.status).toBe(200);
+    expect(dirRes.headers.get("cache-control")).toBe("no-store, private");
+    const dirJson = (await dirRes.json()) as {
+      provisioningRequests: Array<{ requested_role_code?: string }>;
+    };
+    expect(dirJson.provisioningRequests[0]?.requested_role_code).toBe("HOD");
+
+    const approveRes = await adminRoleAssignmentsRoute.POST(
+      makeReq("http://localhost:3000/api/admin/role-assignments", {
+        method: "POST",
+        body: {
+          action: "approve_request",
+          data: {
+            requestId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          },
+        },
+      })
+    );
+    expect(approveRes.status).toBe(200);
+    const approveJson = (await approveRes.json()) as {
+      userId: string;
+      roleCode: string;
+      departmentId: string | null;
+      status: string;
+    };
+    expect(approveJson).toMatchObject({
+      userId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      roleCode: "HOD",
+      departmentId: "77777777-7777-4777-8777-777777777777",
+      status: "approved",
+    });
+
+    const selfApproveRes = await adminRoleAssignmentsRoute.POST(
+      makeReq("http://localhost:3000/api/admin/role-assignments", {
+        method: "POST",
+        body: {
+          action: "approve_request",
+          data: {
+            requestId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          },
+        },
+      })
+    );
+    expect(selfApproveRes.status).toBe(403);
+
+    // Approved HOD with stale next=/pending-approval or /student redirects strictly to /hod
+    mockState.oauthAccountStatus = "active";
+    mockState.oauthRole = "HOD";
+    const hodLoginRes = await authLoginRoute.POST(
+      makeReq("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        body: {
+          email: "soham21@gmail.com",
+          password: "Password123!",
+          next: "/pending-approval",
+          selectedRole: "HOD",
+        },
+      })
+    );
+    expect(hodLoginRes.status).toBe(200);
+    expect(hodLoginRes.headers.get("cache-control")).toBe("no-store, private");
+    const hodLoginJson = (await hodLoginRes.json()) as { redirectPath: string };
+    expect(hodLoginJson.redirectPath).toBe("/hod");
+
+    mockState.oauthRole = "Faculty";
+    const facLoginRes = await authLoginRoute.POST(
+      makeReq("http://localhost:3000/api/auth/login", {
+        method: "POST",
+        body: {
+          email: "faculty@rcpit.ac.in",
+          password: "Password123!",
+          next: "/student/complaints",
+          selectedRole: "Faculty",
+        },
+      })
+    );
+    expect(facLoginRes.status).toBe(200);
+    const facLoginJson = (await facLoginRes.json()) as { redirectPath: string };
+    expect(facLoginJson.redirectPath).toBe("/faculty");
   });
 });

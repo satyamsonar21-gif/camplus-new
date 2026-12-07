@@ -28,6 +28,7 @@ import {
   type ComplaintTaxonomyView,
 } from "@/modules/complaints/presentation";
 import { AnalyticsDashboardPanel } from "@/modules/analytics/presentation";
+import { RoleGovernanceConsole } from "@/modules/administration/presentation";
 import { LoginForm, RegisterForm } from "@/modules/identity/presentation";
 import RegisterPage from "@/app/(auth)/register/page";
 import {
@@ -864,6 +865,74 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
     expect(
       renderToStaticMarkup(React.createElement(Breadcrumbs))
     ).toBe("");
+
+    const roleConsoleHtml = renderToStaticMarkup(
+      React.createElement(
+        ToastProvider,
+        null,
+        React.createElement(RoleGovernanceConsole, {
+          departments: [
+            {
+              id: "11111111-1111-4111-8111-111111111111",
+              code: "IT",
+              name: "Information Technology",
+            },
+          ],
+          initialDirectory: {
+            profiles: [
+              {
+                id: "u-hod-approved",
+                email: "soham21@gmail.com",
+                full_name: "Soham",
+                primary_department_id: "11111111-1111-4111-8111-111111111111",
+                account_status: "active",
+                created_at: "2026-12-07T10:57:42.000Z",
+              },
+              {
+                id: "u-pending-faculty",
+                email: "newfaculty@rcpit.ac.in",
+                full_name: "Prof. Meera",
+                primary_department_id: "11111111-1111-4111-8111-111111111111",
+                account_status: "pending_approval",
+                created_at: "2026-12-07T11:00:00.000Z",
+              },
+            ],
+            activeAssignments: [
+              {
+                id: "assign-1",
+                user_id: "u-hod-approved",
+                role_id: "role-hod",
+                role_code: "HOD",
+                department_id: "11111111-1111-4111-8111-111111111111",
+                department_code: "IT",
+                department_name: "Information Technology",
+              },
+            ],
+            provisioningRequests: [
+              {
+                id: "req-2",
+                target_user_id: "u-pending-faculty",
+                target_email: "newfaculty@rcpit.ac.in",
+                requested_role_id: "role-faculty",
+                requested_role_code: "Faculty",
+                department_id: "11111111-1111-4111-8111-111111111111",
+                department_code: "IT",
+                department_name: "Information Technology",
+                status: "pending",
+                created_at: "2026-12-07T11:00:00.000Z",
+              },
+            ],
+          },
+        })
+      )
+    );
+    expect(roleConsoleHtml).toContain("Active Role(s)");
+    expect(roleConsoleHtml).toContain("Pending Request");
+    expect(roleConsoleHtml).toContain("HOD · Information Technology");
+    expect(roleConsoleHtml).toContain("No role assigned");
+    expect(roleConsoleHtml).toContain("Requested: Faculty · IT");
+    expect(roleConsoleHtml).toContain("Approve Faculty");
+    expect(roleConsoleHtml).toContain("Select");
   });
 });
 

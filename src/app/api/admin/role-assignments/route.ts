@@ -11,6 +11,14 @@ const roleActionSchema = z.discriminatedUnion("action", [
     data: z.unknown(),
   }),
   z.object({
+    action: z.literal("grant_role"),
+    data: z.unknown(),
+  }),
+  z.object({
+    action: z.literal("approve_request"),
+    data: z.unknown(),
+  }),
+  z.object({
     action: z.literal("update_status"),
     data: z.unknown(),
   }),
@@ -27,13 +35,21 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 export async function POST(request: NextRequest): Promise<NextResponse> {
   return withAuthenticatedRoute(request, async ({ container, actor }) => {
     const rawBody = await parseJsonBody(request);
-    // Support either explicit { action, data } or direct provision payload
+    // Support explicit { action, data } or direct provision payload
     if (
       rawBody !== null &&
       typeof rawBody === "object" &&
       "action" in (rawBody as Record<string, unknown>)
     ) {
       const parsed = roleActionSchema.parse(rawBody);
+      if (parsed.action === "approve_request") {
+        const approved =
+          await container.manageRoleGovernanceUseCase.approveRequest(
+            actor,
+            parsed.data
+          );
+        return NextResponse.json(approved, { status: 200 });
+      }
       if (parsed.action === "update_status") {
         const updated =
           await container.manageRoleGovernanceUseCase.updateStatusOrRevoke(

@@ -1,6 +1,7 @@
 import { ZodError } from "zod";
 import { NextResponse, type NextRequest } from "next/server";
 import type { CampusRole } from "@/shared/domain";
+import { resolvePostAuthenticationPath } from "@/modules/identity";
 import { getRoleHomePath } from "@/presentation/formatting";
 import { ApplicationError } from "@/shared/application";
 import { DomainError } from "@/shared/domain";
@@ -56,12 +57,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         canonicalOrigin: container.canonicalOrigin,
       });
 
-    const resolvedRedirectPath =
-      outcome.accountStatus === "active" &&
-      redirectPath === "/" &&
-      outcome.provisionedRole
-        ? getRoleHomePath(outcome.provisionedRole as CampusRole)
-        : redirectPath;
+    const provisionedRole = (outcome.provisionedRole as CampusRole | null) ?? null;
+    const roleHomePath =
+      outcome.accountStatus === "active" && provisionedRole
+        ? getRoleHomePath(provisionedRole)
+        : "/pending-approval";
+
+    const resolvedRedirectPath = resolvePostAuthenticationPath({
+      accountStatus: outcome.accountStatus,
+      provisionedRole,
+      nextPath: redirectPath,
+      canonicalOrigin: container.canonicalOrigin,
+      roleHomePath,
+    });
 
     const targetUrl = new URL(resolvedRedirectPath, container.canonicalOrigin);
     const response = NextResponse.redirect(targetUrl);

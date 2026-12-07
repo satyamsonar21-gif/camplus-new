@@ -24,6 +24,7 @@ export {
   assertEligibleIdentity,
   evaluateComplaintReadScope,
   assertSafeInternalRedirect,
+  resolvePostAuthenticationPath,
   evaluatePasswordStrength,
   CAMPUS_ROLE_PRECEDENCE,
   pickHighestPrecedenceRole,

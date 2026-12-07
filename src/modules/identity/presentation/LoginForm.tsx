@@ -126,6 +126,15 @@ export function LoginForm({
       ? "Institutional Google sign-in is not enabled in this environment. Please sign in with your institutional email and password."
       : null;
 
+  const queryStatusNotice =
+    !errorMessage && oauthError && oauthError !== "google_oauth_unavailable"
+      ? oauthError === "pending_approval"
+        ? "Your account is awaiting Institutional Management role approval."
+        : oauthError === "suspended" || oauthError === "deactivated"
+          ? "Your institutional account is suspended or deactivated. Contact Institutional Management."
+          : "Authentication did not complete. Verify your credentials and try again."
+      : null;
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
@@ -315,6 +324,12 @@ export function LoginForm({
           title="Unable to sign in"
           message={errorMessage}
           onDismiss={() => setErrorMessage(null)}
+        />
+      ) : queryStatusNotice ? (
+        <AlertBanner
+          variant="warning"
+          title="Sign-in status"
+          message={queryStatusNotice}
         />
       ) : roleGuidanceNotice ? (
         <AlertBanner

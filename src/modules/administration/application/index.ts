@@ -67,6 +67,32 @@ export interface RoleGovernanceDirectoryDto {
   readonly profiles: readonly Record<string, unknown>[];
   readonly activeAssignments: readonly Record<string, unknown>[];
   readonly provisioningRequests: readonly Record<string, unknown>[];
+  readonly roles?: readonly { readonly id: string; readonly code: CampusRole }[];
+  readonly departments?: readonly {
+    readonly id: string;
+    readonly code: string;
+    readonly name: string;
+  }[];
+}
+
+export interface PendingRoleRequestTargetDto {
+  readonly requestId: string;
+  readonly targetUserId: string | null;
+  readonly targetEmail: string;
+  readonly roleId: string;
+  readonly roleCode: CampusRole;
+  readonly departmentId: string | null;
+  readonly status: string;
+  readonly alreadyHasExactActiveRole: boolean;
+}
+
+export interface ApproveRoleRequestResultDto {
+  readonly userId: string;
+  readonly roleCode: CampusRole;
+  readonly departmentId: string | null;
+  readonly grantedAt: string;
+  readonly requestId: string;
+  readonly status: "approved";
 }
 
 export interface ActiveTaxonomyDto {
@@ -133,6 +159,17 @@ export interface AdministrationRepositoryPort {
     grantedAt: string;
   }>;
   listRoleGovernanceDirectory(): Promise<RoleGovernanceDirectoryDto>;
+  resolvePendingRoleRequest?(
+    requestId: string
+  ): Promise<PendingRoleRequestTargetDto | null>;
+  completeApprovedRequestForExistingRole?(input: {
+    requestId: string;
+    targetUserId: string;
+    departmentId: string | null;
+    actorUserId: string;
+    roleCode: CampusRole;
+    approvalReference: string | null;
+  }): Promise<{ grantedAt: string }>;
   updateAccountStatusAndRevokeSessions(input: {
     targetUserId: string;
     accountStatus: AccountStatus;
@@ -176,6 +213,11 @@ export const provisionRoleSchema = z.object({
   departmentId: z.string().uuid().nullable().default(null),
   approvalReference: z.string().trim().max(200).nullable().default(null),
   requestId: z.string().uuid().nullable().default(null),
+});
+
+export const approveRoleRequestSchema = z.object({
+  requestId: z.string().uuid(),
+  approvalReference: z.string().trim().max(200).nullable().optional(),
 });
 
 export const updateAccountStatusSchema = z.object({
@@ -370,6 +412,92 @@ export class ManageRoleGovernanceUseCase {
       revocationReason: input.revocationReason,
       actorUserId: actor.userId,
     });
+  }
+
+  async approveRequest(
+    actor: VerifiedIdentityContext,
+    rawInput: unknown
+  ): Promise<ApproveRoleRequestResultDto> {
+    assertManagementAdmin(actor);
+    const input = approveRoleRequestSchema.parse(rawInput);
+
+    if (!this.adminRepo.resolvePendingRoleRequest) {
+      throw new ApplicationError(
+        "INTERNAL_ERROR",
+        "Role request resolution repository hook is unavailable.",
+        500
+      );
+    }
+
+    const pending = await this.adminRepo.resolvePendingRoleRequest(
+      input.requestId
+    );
+    if (!pending || pending.status !== "pending") {
+      throw new ApplicationError(
+        "VALIDATION_ERROR",
+        "Provisioning request was not found or is no longer pending.",
+        422
+      );
+    }
+
+    if (!pending.targetUserId) {
+      throw new ApplicationError(
+        "NOT_FOUND",
+        "Target user account has not completed registration yet.",
+        404
+      );
+    }
+
+    assertCanProvisionRole({
+      actorUserId: actor.userId,
+      actorRole: actor.role,
+      targetUserId: pending.targetUserId,
+      requestedRole: pending.roleCode,
+      departmentId: pending.departmentId,
+    });
+
+    const resolvedReference =
+      input.approvalReference?.trim() ||
+      `REQ-${input.requestId.slice(0, 8).toUpperCase()}`;
+
+    if (
+      pending.alreadyHasExactActiveRole &&
+      this.adminRepo.completeApprovedRequestForExistingRole
+    ) {
+      const done = await this.adminRepo.completeApprovedRequestForExistingRole({
+        requestId: input.requestId,
+        targetUserId: pending.targetUserId,
+        departmentId: pending.departmentId,
+        actorUserId: actor.userId,
+        roleCode: pending.roleCode,
+        approvalReference: resolvedReference,
+      });
+      return {
+        userId: pending.targetUserId,
+        roleCode: pending.roleCode,
+        departmentId: pending.departmentId,
+        grantedAt: done.grantedAt,
+        requestId: input.requestId,
+        status: "approved",
+      };
+    }
+
+    const provisioned = await this.adminRepo.provisionUserRole({
+      targetUserId: pending.targetUserId,
+      roleCode: pending.roleCode,
+      departmentId: pending.departmentId,
+      approvalReference: resolvedReference,
+      requestId: input.requestId,
+    });
+
+    return {
+      userId: provisioned.userId,
+      roleCode: provisioned.roleCode,
+      departmentId: provisioned.departmentId,
+      grantedAt: provisioned.grantedAt,
+      requestId: input.requestId,
+      status: "approved",
+    };
   }
 }
 

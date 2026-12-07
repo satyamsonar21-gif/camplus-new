@@ -13,6 +13,7 @@ import type {
   AdminAuditRecordDto,
   AdministrationRepositoryPort,
   AssignableHandlerDto,
+  PendingRoleRequestTargetDto,
   PolicyConfigInput,
   ReferenceDataSnapshotDto,
   ReferencePolicyLookupPort,
@@ -503,12 +504,109 @@ export class SupabaseAdministrationRepository
     approvalReference: string | null;
     requestId: string | null;
   }) {
+    const [{ data: roleRow, error: roleErr }, { data: targetProf }, { data: existingAssigns }] =
+      await Promise.all([
+        this.supabase
+          .from("roles")
+          .select("id, code")
+          .eq("code", input.roleCode)
+          .single(),
+        this.supabase
+          .from("user_profiles")
+          .select("id, email")
+          .eq("id", input.targetUserId)
+          .maybeSingle(),
+        this.supabase
+          .from("user_role_assignments")
+          .select("id, role_id, department_id, granted_at")
+          .eq("user_id", input.targetUserId)
+          .is("revoked_at", null),
+      ]);
+
+    if (roleErr || !roleRow) {
+      throw mapSupabaseError(
+        roleErr ?? { message: "Target role was not found." },
+        "Failed to resolve role definition."
+      );
+    }
+
+    let effectiveRequestId = input.requestId;
+    if (!effectiveRequestId) {
+      const { data: pendingReqs } = await this.supabase
+        .from("role_provisioning_requests")
+        .select("id, target_user_id, target_email, requested_role_id, department_id")
+        .eq("status", "pending")
+        .eq("requested_role_id", roleRow.id)
+        .order("created_at", { ascending: true });
+
+      const targetEmailLower = targetProf?.email?.trim().toLowerCase() ?? "";
+      const matched = (pendingReqs ?? []).find((req) => {
+        const userMatches =
+          req.target_user_id === input.targetUserId ||
+          (targetEmailLower.length > 0 &&
+            req.target_email.trim().toLowerCase() === targetEmailLower);
+        const deptMatches =
+          !req.department_id || req.department_id === (input.departmentId ?? null);
+        return userMatches && deptMatches;
+      });
+      if (matched) {
+        effectiveRequestId = matched.id;
+      }
+    }
+
+    const matchingExisting = (existingAssigns ?? []).find(
+      (a) =>
+        a.role_id === roleRow.id &&
+        (a.department_id ?? null) === (input.departmentId ?? null)
+    );
+
+    if (matchingExisting) {
+      const { error: activateErr } = await this.supabase
+        .from("user_profiles")
+        .update({
+          account_status: "active",
+          ...(input.departmentId
+            ? { primary_department_id: input.departmentId }
+            : {}),
+        })
+        .eq("id", input.targetUserId);
+      if (activateErr) {
+        throw mapSupabaseError(activateErr, "Failed to activate user profile.");
+      }
+
+      if (effectiveRequestId) {
+        const {
+          data: { user: actorAuth },
+        } = await this.supabase.auth.getUser();
+        const { error: reqErr } = await this.supabase
+          .from("role_provisioning_requests")
+          .update({
+            status: "approved",
+            target_user_id: input.targetUserId,
+            reviewed_by: actorAuth?.id ?? null,
+            reviewed_at: new Date().toISOString(),
+          })
+          .eq("id", effectiveRequestId)
+          .eq("status", "pending");
+        if (reqErr) {
+          throw mapSupabaseError(reqErr, "Failed to approve provisioning request.");
+        }
+      }
+
+      return {
+        userId: input.targetUserId,
+        roleCode: input.roleCode,
+        departmentId: input.departmentId,
+        grantedAt: matchingExisting.granted_at,
+      };
+    }
+
     const { data, error } = await this.supabase.rpc("rpc_provision_user_role", {
       p_target_user_id: input.targetUserId,
       p_role_code: input.roleCode,
       p_department_id: input.departmentId,
       p_approval_reference: input.approvalReference,
-      p_request_id: input.requestId,
+      p_request_id: effectiveRequestId,
     });
 
     if (error) throw mapSupabaseError(error, "Failed to provision user role.");
@@ -528,33 +626,247 @@ export class SupabaseAdministrationRepository
     };
   }
 
-  async listRoleGovernanceDirectory(): Promise<RoleGovernanceDirectoryDto> {
-    const [profiles, assignments, requests] = await Promise.all([
+  async resolvePendingRoleRequest(
+    requestId: string
+  ): Promise<PendingRoleRequestTargetDto | null> {
+    const [{ data: req, error: reqErr }, { data: roles, error: rolesErr }] =
+      await Promise.all([
+        this.supabase
+          .from("role_provisioning_requests")
+          .select(
+            "id, target_email, target_user_id, requested_role_id, department_id, status"
+          )
+          .eq("id", requestId)
+          .maybeSingle(),
+        this.supabase.from("roles").select("id, code"),
+      ]);
+
+    if (reqErr) throw mapSupabaseError(reqErr);
+    if (rolesErr) throw mapSupabaseError(rolesErr);
+    if (!req) return null;
+
+    const roleCode = (roles ?? []).find(
+      (r) => r.id === req.requested_role_id
+    )?.code as CampusRole | undefined;
+    if (!roleCode) {
+      throw new ApplicationError(
+        "VALIDATION_ERROR",
+        "Requested role definition no longer exists.",
+        422
+      );
+    }
+
+    let profile: {
+      id: string;
+      primary_department_id: string | null;
+    } | null = null;
+    if (req.target_user_id) {
+      const { data: profData, error: profErr } = await this.supabase
+        .from("user_profiles")
+        .select("id, primary_department_id")
+        .eq("id", req.target_user_id)
+        .maybeSingle();
+      if (profErr) throw mapSupabaseError(profErr);
+      profile = profData;
+    } else {
+      const { data: profData, error: profErr } = await this.supabase
+        .from("user_profiles")
+        .select("id, primary_department_id")
+        .ilike("email", req.target_email.trim())
+        .maybeSingle();
+      if (profErr) throw mapSupabaseError(profErr);
+      profile = profData;
+    }
+
+    const targetUserId = profile?.id ?? req.target_user_id ?? null;
+    const resolvedDepartmentId =
+      req.department_id ??
+      (roleCode === "Faculty" || roleCode === "HOD"
+        ? profile?.primary_department_id ?? null
+        : null);
+
+    let alreadyHasExactActiveRole = false;
+    if (targetUserId) {
+      const { data: existingAssigns, error: assignErr } = await this.supabase
+        .from("user_role_assignments")
+        .select("id, role_id, department_id")
+        .eq("user_id", targetUserId)
+        .is("revoked_at", null);
+      if (assignErr) throw mapSupabaseError(assignErr);
+      alreadyHasExactActiveRole = (existingAssigns ?? []).some(
+        (a) =>
+          a.role_id === req.requested_role_id &&
+          (a.department_id ?? null) === (resolvedDepartmentId ?? null)
+      );
+    }
+
+    return {
+      requestId: req.id,
+      targetUserId,
+      targetEmail: req.target_email,
+      roleId: req.requested_role_id,
+      roleCode,
+      departmentId: resolvedDepartmentId,
+      status: req.status,
+      alreadyHasExactActiveRole,
+    };
+  }
+
+  async completeApprovedRequestForExistingRole(input: {
+    requestId: string;
+    targetUserId: string;
+    departmentId: string | null;
+    actorUserId: string;
+    roleCode: CampusRole;
+    approvalReference: string | null;
+  }): Promise<{ grantedAt: string }> {
+    const nowIso = new Date().toISOString();
+
+    const [{ error: profErr }, { error: reqErr }] = await Promise.all([
       this.supabase
         .from("user_profiles")
-        .select("id, email, full_name, institutional_code, primary_department_id, account_status, created_at")
-        .order("created_at", { ascending: false })
-        .limit(100),
-      this.supabase
-        .from("user_role_assignments")
-        .select("id, user_id, role_id, department_id, granted_by, granted_at")
-        .is("revoked_at", null)
-        .order("granted_at", { ascending: false }),
+        .update({
+          account_status: "active",
+          ...(input.departmentId
+            ? { primary_department_id: input.departmentId }
+            : {}),
+        })
+        .eq("id", input.targetUserId),
       this.supabase
         .from("role_provisioning_requests")
-        .select("id, target_email, target_user_id, requested_role_id, department_id, status, created_at")
-        .order("created_at", { ascending: false })
-        .limit(100),
+        .update({
+          status: "approved",
+          target_user_id: input.targetUserId,
+          reviewed_by: input.actorUserId,
+          reviewed_at: nowIso,
+        })
+        .eq("id", input.requestId)
+        .eq("status", "pending"),
     ]);
+
+    if (profErr) throw mapSupabaseError(profErr);
+    if (reqErr) throw mapSupabaseError(reqErr);
+
+    const admin = createServiceRoleClient();
+    await admin.from("admin_audit_history").insert({
+      actor_id: input.actorUserId,
+      actor_role_snapshot: "Institutional Management",
+      entity_name: "role_provisioning_requests",
+      entity_id: input.requestId,
+      action_type: "ROLE_REQUEST_APPROVED",
+      after_snapshot: {
+        target_user_id: input.targetUserId,
+        role_code: input.roleCode,
+        department_id: input.departmentId,
+        approval_reference: input.approvalReference,
+      },
+    });
+
+    return { grantedAt: nowIso };
+  }
+
+  async listRoleGovernanceDirectory(): Promise<RoleGovernanceDirectoryDto> {
+    const [profiles, assignments, requests, roles, departments] =
+      await Promise.all([
+        this.supabase
+          .from("user_profiles")
+          .select(
+            "id, email, full_name, institutional_code, primary_department_id, account_status, created_at"
+          )
+          .order("created_at", { ascending: false })
+          .limit(100),
+        this.supabase
+          .from("user_role_assignments")
+          .select("id, user_id, role_id, department_id, granted_by, granted_at")
+          .is("revoked_at", null)
+          .order("granted_at", { ascending: false }),
+        this.supabase
+          .from("role_provisioning_requests")
+          .select(
+            "id, target_email, target_user_id, requested_role_id, department_id, status, created_at"
+          )
+          .order("created_at", { ascending: false })
+          .limit(100),
+        this.supabase.from("roles").select("id, code"),
+        this.supabase
+          .from("departments")
+          .select("id, code, name")
+          .order("name", { ascending: true }),
+      ]);
 
     if (profiles.error) throw mapSupabaseError(profiles.error);
     if (assignments.error) throw mapSupabaseError(assignments.error);
     if (requests.error) throw mapSupabaseError(requests.error);
+    if (roles.error) throw mapSupabaseError(roles.error);
+    if (departments.error) throw mapSupabaseError(departments.error);
+
+    const roleCodeById = new Map(
+      (roles.data ?? []).map((r) => [r.id, r.code as CampusRole])
+    );
+    const deptById = new Map(
+      (departments.data ?? []).map((d) => [d.id, { code: d.code, name: d.name }])
+    );
+
+    const enrichedAssignments = (assignments.data ?? []).map((a) => {
+      const dept = a.department_id ? deptById.get(a.department_id) : undefined;
+      return {
+        ...a,
+        role_code: roleCodeById.get(a.role_id) ?? null,
+        department_code: dept?.code ?? null,
+        department_name: dept?.name ?? null,
+      };
+    });
+
+    const enrichedRequests = (requests.data ?? []).map((req) => {
+      const dept = req.department_id
+        ? deptById.get(req.department_id)
+        : undefined;
+      return {
+        ...req,
+        requested_role_code: roleCodeById.get(req.requested_role_id) ?? null,
+        department_code: dept?.code ?? null,
+        department_name: dept?.name ?? null,
+      };
+    });
+
+    const enrichedProfiles = (profiles.data ?? []).map((profile) => {
+      const profDept = profile.primary_department_id
+        ? deptById.get(profile.primary_department_id)
+        : undefined;
+      const emailLower = profile.email.trim().toLowerCase();
+
+      const activeRoles = enrichedAssignments.filter(
+        (a) => a.user_id === profile.id
+      );
+      const pendingRequests = enrichedRequests.filter(
+        (req) =>
+          req.status === "pending" &&
+          (req.target_user_id === profile.id ||
+            req.target_email.trim().toLowerCase() === emailLower)
+      );
+
+      return {
+        ...profile,
+        department_code: profDept?.code ?? null,
+        department_name: profDept?.name ?? null,
+        active_roles: activeRoles,
+        pending_requests: pendingRequests,
+      };
+    });
 
     return {
-      profiles: profiles.data ?? [],
-      activeAssignments: assignments.data ?? [],
-      provisioningRequests: requests.data ?? [],
+      profiles: enrichedProfiles,
+      activeAssignments: enrichedAssignments,
+      provisioningRequests: enrichedRequests,
+      roles: (roles.data ?? []).map((r) => ({
+        id: r.id,
+        code: r.code as CampusRole,
+      })),
+      departments: (departments.data ?? []).map((d) => ({
+        id: d.id,
+        code: d.code,
+        name: d.name,
+      })),
     };
   }
 

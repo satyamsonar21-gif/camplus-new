@@ -31,6 +31,7 @@ export {
   upsertCategorySchema,
   upsertPolicyConfigSchema,
   provisionRoleSchema,
+  approveRoleRequestSchema,
   updateAccountStatusSchema,
 } from "./application";
 export type {
@@ -41,6 +42,8 @@ export type {
   AdminAuditRecordDto,
   ReferenceDataSnapshotDto,
   RoleGovernanceDirectoryDto,
+  PendingRoleRequestTargetDto,
+  ApproveRoleRequestResultDto,
   PolicyConfigInput,
   AdministrationRepositoryPort,
 } from "./application";
