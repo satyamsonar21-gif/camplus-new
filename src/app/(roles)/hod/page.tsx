@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import type { VerifiedIdentityContext } from "@/modules/identity";
 import {
   ActivityIcon,
   AlertTriangleIcon,
@@ -18,35 +20,30 @@ import {
   UsersIcon,
   formatShortDate,
 } from "@/presentation";
-import { requireRoleAccess } from "../_lib/role-guard";
+import { DashboardPanelSkeleton } from "../_lib/dashboard-skeletons";
+import {
+  type RequestContainerType,
+  getCachedActiveTaxonomy,
+  getCachedAssignableHandlers,
+  getCachedComplaintList,
+  getCachedDashboardInsights,
+  requireRoleAccess,
+} from "../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
-export default async function HodDashboardPage() {
-  const { actor, container } = await requireRoleAccess("HOD");
-
-  const [handlers, taxonomy, incomingList, recentList] = await Promise.all([
-    container.listAssignableHandlersUseCase.execute(
-      actor,
-      actor.departmentId ?? null
-    ),
-    container.listActiveReferenceTaxonomyUseCase.execute(actor),
-    container.listComplaintsUseCase.execute(
-      actor,
-      { status: "Submitted" },
-      { page: 1, pageSize: 5 }
-    ),
-    container.listComplaintsUseCase.execute(
-      actor,
-      {},
-      { page: 1, pageSize: 6 }
-    ),
+async function HodIncomingQueueSection({
+  actor,
+  container,
+}: {
+  readonly actor: VerifiedIdentityContext;
+  readonly container: RequestContainerType;
+}) {
+  const [taxonomy, incomingList, recentList] = await Promise.all([
+    getCachedActiveTaxonomy(container, actor),
+    getCachedComplaintList(container, actor, "Submitted", 5),
+    getCachedComplaintList(container, actor, null, 6),
   ]);
-
-  const insights = await container.getDashboardInsightsUseCase.execute(
-    actor,
-    handlers
-  );
 
   const catNameMap = new Map(taxonomy.categories.map((c) => [c.id, c.name]));
 
@@ -56,6 +53,155 @@ export default async function HodDashboardPage() {
     ...incomingList.items,
     ...recentList.items.filter((c) => !incomingSeenIds.has(c.id)),
   ].slice(0, 6);
+
+  return (
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs lg:col-span-7">
+      <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div>
+          <h2 className="font-display text-base font-bold text-slate-900">
+            Incoming &amp; Active Department Complaints
+          </h2>
+          <p className="text-xs text-slate-500">
+            Prioritized incoming submissions awaiting triage or assignment
+          </p>
+        </div>
+        <Link
+          href="/hod/complaints"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-violet-700 hover:underline"
+        >
+          <span>View All</span>
+          <ArrowRightIcon className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+
+      {combinedQueue.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+          <p className="text-sm font-semibold text-slate-800">
+            No complaints in your department scope
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Newly submitted grievances and forwarded cases will appear here.
+          </p>
+        </div>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {combinedQueue.map((item) => {
+            const catName = catNameMap.get(item.categoryId) ?? "General";
+            return (
+              <li key={item.id}>
+                <Link
+                  href={`/hod/complaints/${item.id}`}
+                  className="group flex flex-wrap items-center justify-between gap-3 rounded-xl px-2.5 py-3 text-sm transition-colors hover:bg-violet-50/50"
+                >
+                  <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-semibold text-violet-800">
+                        {item.trackingRef}
+                      </span>
+                      <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                        {catName}
+                      </span>
+                    </div>
+                    <p className="mt-1 truncate font-semibold text-slate-900 group-hover:text-violet-800">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Submitted {formatShortDate(item.createdAt)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <PriorityBadge priority={item.priority} />
+                    <StatusBadge status={item.status} friendly />
+                    <ArrowRightIcon className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-violet-700" />
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+async function HodFacultyWorkloadSection({
+  actor,
+  container,
+}: {
+  readonly actor: VerifiedIdentityContext;
+  readonly container: RequestContainerType;
+}) {
+  const handlers = await getCachedAssignableHandlers(
+    container,
+    actor,
+    actor.departmentId ?? null
+  );
+  const insights = await container.getDashboardInsightsUseCase.execute(
+    actor,
+    handlers
+  );
+  const maxWorkload = Math.max(
+    1,
+    ...insights.facultyWorkload.map((w) => w.activeAssignedCount)
+  );
+
+  return (
+    <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+      <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div className="flex items-center gap-2">
+          <ActivityIcon className="h-4 w-4 text-violet-700" />
+          <h2 className="font-display text-base font-bold text-slate-900">
+            Faculty Workload
+          </h2>
+        </div>
+        <Link
+          href="/hod/workload"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-violet-700 hover:underline"
+        >
+          <span>View All</span>
+          <ArrowRightIcon className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+
+      {insights.facultyWorkload.length === 0 ? (
+        <p className="py-4 text-center text-xs text-slate-500">
+          No active Faculty accounts registered in this department yet.
+        </p>
+      ) : (
+        <ul className="space-y-3 text-xs">
+          {insights.facultyWorkload.slice(0, 5).map((member, idx) => {
+            const pct = Math.round(
+              (member.activeAssignedCount / maxWorkload) * 100
+            );
+            return (
+              <li key={member.userId} className="space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-slate-800">
+                    {member.fullName}
+                  </span>
+                  <span className="shrink-0 font-medium text-slate-600">
+                    {member.activeAssignedCount} active
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <AnimatedProgressBar
+                    pct={Math.max(4, pct)}
+                    index={idx}
+                    className="h-full rounded-full bg-violet-600"
+                  />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export default async function HodDashboardPage() {
+  const { actor, container } = await requireRoleAccess("HOD");
+  const insights = await getCachedDashboardInsights(container, actor);
 
   const quickActions = [
     {
@@ -87,11 +233,6 @@ export default async function HodDashboardPage() {
       tone: "border-emerald-200 bg-emerald-50/70 text-emerald-950 hover:border-emerald-300",
     },
   ] as const;
-
-  const maxWorkload = Math.max(
-    1,
-    ...insights.facultyWorkload.map((w) => w.activeAssignedCount)
-  );
 
   return (
     <DashboardReveal>
@@ -159,142 +300,42 @@ export default async function HodDashboardPage() {
       {/* 2-Column Body */}
       <DashboardRevealItem>
         <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Incoming Complaints */}
-        <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs lg:col-span-7">
-          <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <div>
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Incoming &amp; Active Department Complaints
-              </h2>
-              <p className="text-xs text-slate-500">
-                Prioritized incoming submissions awaiting triage or assignment
-              </p>
-            </div>
-            <Link
-              href="/hod/complaints"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-violet-700 hover:underline"
-            >
-              <span>View All</span>
-              <ArrowRightIcon className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-
-          {combinedQueue.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
-              <p className="text-sm font-semibold text-slate-800">
-                No complaints in your department scope
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Newly submitted grievances and forwarded cases will appear here.
-              </p>
-            </div>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {combinedQueue.map((item) => {
-                const catName = catNameMap.get(item.categoryId) ?? "General";
-                return (
-                  <li key={item.id}>
-                    <Link
-                      href={`/hod/complaints/${item.id}`}
-                      className="group flex flex-wrap items-center justify-between gap-3 rounded-xl px-2.5 py-3 text-sm transition-colors hover:bg-violet-50/50"
-                    >
-                      <div className="w-full min-w-0 sm:w-auto sm:flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-semibold text-violet-800">
-                            {item.trackingRef}
-                          </span>
-                          <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
-                            {catName}
-                          </span>
-                        </div>
-                        <p className="mt-1 truncate font-semibold text-slate-900 group-hover:text-violet-800">
-                          {item.title}
-                        </p>
-                        <p className="mt-0.5 text-xs text-slate-500">
-                          Submitted {formatShortDate(item.createdAt)}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <PriorityBadge priority={item.priority} />
-                        <StatusBadge status={item.status} friendly />
-                        <ArrowRightIcon className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-violet-700" />
-                      </div>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-
-        {/* Right: Donut + Faculty Workload */}
-        <div className="min-w-0 space-y-6 lg:col-span-5">
-          <DonutChartCard
-            title="Department Overview"
-            subtitle="Status cohorts under k-anonymity guard"
-            centerLabel="Dept"
-            totalCount={insights.cohorts.total}
-            kThreshold={insights.kAnonymityThresholdApplied}
-            items={insights.statusBreakdown.map((s) => ({
-              key: s.key,
-              label: s.label,
-              count: s.count,
-              suppressed: s.suppressed,
-              color: s.color,
-            }))}
-          />
-
-          <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
-            <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <ActivityIcon className="h-4 w-4 text-violet-700" />
-                <h2 className="font-display text-base font-bold text-slate-900">
-                  Faculty Workload
-                </h2>
+          {/* Left: Incoming Complaints */}
+          <Suspense
+            fallback={
+              <div className="lg:col-span-7">
+                <DashboardPanelSkeleton rows={6} heightClass="min-h-[380px]" />
               </div>
-              <Link
-                href="/hod/workload"
-                className="inline-flex items-center gap-1 text-xs font-semibold text-violet-700 hover:underline"
-              >
-                <span>View All</span>
-                <ArrowRightIcon className="h-3.5 w-3.5" />
-              </Link>
-            </div>
+            }
+          >
+            <HodIncomingQueueSection actor={actor} container={container} />
+          </Suspense>
 
-            {insights.facultyWorkload.length === 0 ? (
-              <p className="py-4 text-center text-xs text-slate-500">
-                No active Faculty accounts registered in this department yet.
-              </p>
-            ) : (
-              <ul className="space-y-3 text-xs">
-                {insights.facultyWorkload.slice(0, 5).map((member, idx) => {
-                  const pct = Math.round(
-                    (member.activeAssignedCount / maxWorkload) * 100
-                  );
-                  return (
-                    <li key={member.userId} className="space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-semibold text-slate-800">
-                          {member.fullName}
-                        </span>
-                        <span className="shrink-0 font-medium text-slate-600">
-                          {member.activeAssignedCount} active
-                        </span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                        <AnimatedProgressBar
-                          pct={Math.max(4, pct)}
-                          index={idx}
-                          className="h-full rounded-full bg-violet-600"
-                        />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </div>
+          {/* Right: Donut + Faculty Workload */}
+          <div className="min-w-0 space-y-6 lg:col-span-5">
+            <DonutChartCard
+              title="Department Overview"
+              subtitle="Status cohorts under k-anonymity guard"
+              centerLabel="Dept"
+              totalCount={insights.cohorts.total}
+              kThreshold={insights.kAnonymityThresholdApplied}
+              items={insights.statusBreakdown.map((s) => ({
+                key: s.key,
+                label: s.label,
+                count: s.count,
+                suppressed: s.suppressed,
+                color: s.color,
+              }))}
+            />
+
+            <Suspense
+              fallback={
+                <DashboardPanelSkeleton rows={4} heightClass="min-h-[240px]" />
+              }
+            >
+              <HodFacultyWorkloadSection actor={actor} container={container} />
+            </Suspense>
+          </div>
         </div>
       </DashboardRevealItem>
 

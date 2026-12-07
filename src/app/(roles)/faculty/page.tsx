@@ -13,7 +13,11 @@ import {
   UserPlusIcon,
   formatShortDate,
 } from "@/presentation";
-import { requireRoleAccess } from "../_lib/role-guard";
+import {
+  getCachedActiveTaxonomy,
+  getCachedPersonalDashboardMetrics,
+  requireRoleAccess,
+} from "../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -21,8 +25,8 @@ export default async function FacultyDashboardPage() {
   const { actor, container } = await requireRoleAccess("Faculty");
 
   const [metrics, taxonomy] = await Promise.all([
-    container.getPersonalDashboardMetricsUseCase.execute(actor),
-    container.listActiveReferenceTaxonomyUseCase.execute(actor),
+    getCachedPersonalDashboardMetrics(container, actor),
+    getCachedActiveTaxonomy(container, actor),
   ]);
 
   const catNameMap = new Map(taxonomy.categories.map((c) => [c.id, c.name]));

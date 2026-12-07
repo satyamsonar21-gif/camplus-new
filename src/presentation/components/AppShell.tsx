@@ -152,6 +152,7 @@ function SidebarNavList({
             <Link
               key={`${item.href}-${item.label}`}
               href={item.href}
+              prefetch={true}
               onClick={() => onNavigate(item.href)}
               className={`group relative flex items-center justify-between gap-2 overflow-hidden rounded-xl px-3.5 py-2.5 text-[13px] font-medium transition-colors duration-150 ${
                 active

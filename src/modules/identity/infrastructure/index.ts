@@ -20,11 +20,22 @@ export class SupabaseIdentityRepository implements IdentityRepositoryPort {
   async findVerifiedIdentityByUserId(
     userId: string
   ): Promise<VerifiedIdentityContext | null> {
-    const { data: profile, error: profileErr } = await this.supabase
-      .from("user_profiles")
-      .select("id, email, full_name, primary_department_id, account_status")
-      .eq("id", userId)
-      .maybeSingle();
+    const [
+      { data: profile, error: profileErr },
+      { data: assignments, error: roleErr },
+    ] = await Promise.all([
+      this.supabase
+        .from("user_profiles")
+        .select("id, email, full_name, primary_department_id, account_status")
+        .eq("id", userId)
+        .maybeSingle(),
+      this.supabase
+        .from("user_role_assignments")
+        .select("role_id, department_id, granted_at")
+        .eq("user_id", userId)
+        .is("revoked_at", null)
+        .order("granted_at", { ascending: false }),
+    ]);
 
     if (profileErr) {
       throw mapSupabaseError(profileErr, "Failed to resolve user profile.");
@@ -32,13 +43,6 @@ export class SupabaseIdentityRepository implements IdentityRepositoryPort {
     if (!profile) {
       return null;
     }
-
-    const { data: assignments, error: roleErr } = await this.supabase
-      .from("user_role_assignments")
-      .select("role_id, department_id, granted_at")
-      .eq("user_id", userId)
-      .is("revoked_at", null)
-      .order("granted_at", { ascending: false });
 
     if (roleErr) {
       throw mapSupabaseError(roleErr, "Failed to resolve user roles.");

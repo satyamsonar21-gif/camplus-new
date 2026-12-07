@@ -10,17 +10,48 @@ import {
   refreshSupabaseProxySession,
 } from "@/shared/infrastructure";
 
+const PUBLIC_COOKIE_FREE_PATHS = new Set([
+  "/",
+  "/login",
+  "/register",
+  "/help",
+  "/privacy",
+  "/terms",
+]);
+
+function isPublicStatelessRoute(pathname: string): boolean {
+  return (
+    PUBLIC_COOKIE_FREE_PATHS.has(pathname) ||
+    pathname.startsWith("/api/public/")
+  );
+}
+
+function hasSupabaseAuthCookie(request: NextRequest): boolean {
+  if (typeof request.cookies?.getAll !== "function") {
+    return false;
+  }
+  return request.cookies.getAll().some((cookie) => cookie.name.startsWith("sb-"));
+}
+
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  const isApiRoute = request.nextUrl.pathname.startsWith("/api/");
+  const pathname = request.nextUrl.pathname;
+  const isApiRoute = pathname.startsWith("/api/");
   const isProduction = isProductionEnvironment();
   const presence = getEnvironmentPresence();
 
   let response: NextResponse;
 
-  if (isProduction || presence.hasSupabaseUrlConfigured) {
+  const shouldSkipSessionRefresh =
+    isPublicStatelessRoute(pathname) && !hasSupabaseAuthCookie(request);
+
+  if (
+    !shouldSkipSessionRefresh &&
+    (isProduction || presence.hasSupabaseUrlConfigured)
+  ) {
     response = await refreshSupabaseProxySession(request);
   } else {
-    // Allow Phase 1 static landing page verification in non-production template mode
+    // Allow static/public routes without session cookies (and Phase 1 template mode)
+    // to skip redundant Supabase getClaims() network roundtrips.
     response = NextResponse.next({ request });
   }
 

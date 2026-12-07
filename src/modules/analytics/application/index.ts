@@ -352,10 +352,16 @@ export class GetDashboardInsightsUseCase {
   ): Promise<DashboardInsightsDto> {
     assertAnalyticsAuthorized(actor, "Dashboard insights");
 
-    const [source, threshold] = await Promise.all([
-      this.insightsPort.fetchRawDashboardInsightsSource(),
-      this.policyLookup.getMinAnalyticsGroupThreshold(),
-    ]);
+    const scopeKey = `${actor.userId}:${actor.role}:${actor.departmentId ?? ""}`;
+    const [source, threshold] = await loadCachedInsightsSource(
+      this,
+      scopeKey,
+      () =>
+        Promise.all([
+          this.insightsPort.fetchRawDashboardInsightsSource(),
+          this.policyLookup.getMinAnalyticsGroupThreshold(),
+        ] as const)
+    );
 
     if (threshold < 1) {
       throw new ApplicationError(
@@ -729,4 +735,31 @@ export class GetDashboardInsightsUseCase {
       },
     };
   }
+}
+
+const insightsSourceCache = new WeakMap<
+  object,
+  Map<string, Promise<unknown>>
+>();
+
+function loadCachedInsightsSource<T>(
+  useCase: object,
+  scopeKey: string,
+  loader: () => Promise<T>
+): Promise<T> {
+  let byScope = insightsSourceCache.get(useCase);
+  if (!byScope) {
+    byScope = new Map();
+    insightsSourceCache.set(useCase, byScope);
+  }
+  const existing = byScope.get(scopeKey);
+  if (existing) {
+    return existing as Promise<T>;
+  }
+  const promise = loader().catch((err) => {
+    byScope.delete(scopeKey);
+    throw err;
+  });
+  byScope.set(scopeKey, promise);
+  return promise;
 }

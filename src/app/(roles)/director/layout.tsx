@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 import { AppShell, getRoleNavItems } from "@/presentation";
-import { requireRoleAccess } from "../_lib/role-guard";
+import {
+  getCachedDashboardInsights,
+  getCachedMyNotifications,
+  requireRoleAccess,
+} from "../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +16,8 @@ export default async function DirectorLayout({
   const { actor, container } = await requireRoleAccess("Director");
 
   const [insights, notifs] = await Promise.all([
-    container.getDashboardInsightsUseCase.execute(actor),
-    container.listMyNotificationsUseCase.execute(actor, { page: 1, pageSize: 20 }),
+    getCachedDashboardInsights(container, actor),
+    getCachedMyNotifications(container, actor, 20),
   ]);
 
   const unreadNotifications = notifs.items.filter((n) => !n.readAt).length;

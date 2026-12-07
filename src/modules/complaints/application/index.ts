@@ -657,6 +657,11 @@ export class ListHandlerNotesUseCase {
 }
 
 export class GetPersonalDashboardMetricsUseCase {
+  private readonly inflightMetricsByActor = new Map<
+    string,
+    Promise<PersonalDashboardMetricsDto>
+  >();
+
   constructor(private readonly metricsPort: PersonalDashboardMetricsPort) {}
 
   async execute(
@@ -669,9 +674,23 @@ export class GetPersonalDashboardMetricsUseCase {
         403
       );
     }
-    return this.metricsPort.getPersonalDashboardMetrics({
-      actorUserId: actor.userId,
-      actorRole: actor.role,
-    });
+
+    const cacheKey = `${actor.userId}:${actor.role}`;
+    const cached = this.inflightMetricsByActor.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const promise = this.metricsPort
+      .getPersonalDashboardMetrics({
+        actorUserId: actor.userId,
+        actorRole: actor.role,
+      })
+      .catch((err) => {
+        this.inflightMetricsByActor.delete(cacheKey);
+        throw err;
+      });
+    this.inflightMetricsByActor.set(cacheKey, promise);
+    return promise;
   }
 }

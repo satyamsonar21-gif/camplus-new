@@ -120,8 +120,19 @@ export async function createRequestContainer(env: EnvLookup = process.env) {
   );
 
   return {
-    resolveCallerIdentity: () =>
-      resolveIdentityUseCase.execute(authUser?.id ?? null),
+    resolveCallerIdentity: (() => {
+      let cachedIdentityPromise: ReturnType<
+        typeof resolveIdentityUseCase.execute
+      > | null = null;
+      return () => {
+        if (!cachedIdentityPromise) {
+          cachedIdentityPromise = resolveIdentityUseCase.execute(
+            authUser?.id ?? null
+          );
+        }
+        return cachedIdentityPromise;
+      };
+    })(),
 
     // Identity & Profile
     resolveIdentityUseCase,

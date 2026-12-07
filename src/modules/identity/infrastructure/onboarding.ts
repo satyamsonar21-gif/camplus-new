@@ -9,7 +9,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApplicationError } from "@/shared/application";
-import type { CampusRole } from "@/shared/domain";
+import { CAMPUS_ROLES, type CampusRole } from "@/shared/domain";
 import { mapSupabaseError, type Database } from "@/shared/infrastructure";
 import { createServiceRoleClient } from "@/shared/infrastructure/supabase/service-role";
 import { pickHighestPrecedenceRole } from "../domain";
@@ -81,11 +81,20 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
     if (existingProfile) {
       let provisionedRole: CampusRole | null = null;
       if (existingProfile.account_status === "active") {
-        const { data: assignments, error: roleAssignErr } = await admin
-          .from("user_role_assignments")
-          .select("role_id")
-          .eq("user_id", existingProfile.id)
-          .is("revoked_at", null);
+        const [
+          { data: assignments, error: roleAssignErr },
+          { data: roleRows, error: rolesErr },
+        ] = await Promise.all([
+          admin
+            .from("user_role_assignments")
+            .select("role_id")
+            .eq("user_id", existingProfile.id)
+            .is("revoked_at", null),
+          admin
+            .from("roles")
+            .select("id, code")
+            .in("code", [...CAMPUS_ROLES]),
+        ]);
 
         if (roleAssignErr) {
           throw mapSupabaseError(
@@ -94,13 +103,8 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
           );
         }
 
-        const roleIds = (assignments ?? []).map((a) => a.role_id);
-        if (roleIds.length > 0) {
-          const { data: roleRows, error: rolesErr } = await admin
-            .from("roles")
-            .select("id, code")
-            .in("id", roleIds);
-
+        const assignedIds = new Set((assignments ?? []).map((a) => a.role_id));
+        if (assignedIds.size > 0) {
           if (rolesErr) {
             throw mapSupabaseError(
               rolesErr,
@@ -109,7 +113,9 @@ export class SupabaseOAuthOnboardingAdapter implements OAuthOnboardingPort {
           }
 
           provisionedRole = pickHighestPrecedenceRole(
-            (roleRows ?? []).map((r) => r.code as CampusRole)
+            (roleRows ?? [])
+              .filter((r) => assignedIds.has(r.id))
+              .map((r) => r.code as CampusRole)
           );
         }
       }

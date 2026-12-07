@@ -7,6 +7,7 @@ import {
   createAuthCallbackContainer,
   createRequestContainer,
 } from "@/shared/infrastructure/composition";
+import { hasSupabaseAuthSessionCookie } from "../../_lib/session-cookie";
 import { ArrowLeftIcon, ShieldCheckIcon, getRoleHomePath } from "@/presentation";
 import {
   RegisterForm,
@@ -33,28 +34,30 @@ export default async function RegisterPage({
   let redirectTarget: string | null = null;
   let initialDepartments: readonly PublicDepartmentItem[] = [];
 
-  try {
-    const container = await createRequestContainer();
-    const actor = await container.resolveCallerIdentity();
-    redirectTarget = getRoleHomePath(actor.role);
-  } catch (error) {
-    if (error instanceof DomainError && error.code === "FORBIDDEN") {
-      redirectTarget = "/pending-approval";
-    } else if (error instanceof ApplicationError) {
-      if (error.code === "FORBIDDEN") {
+  if (await hasSupabaseAuthSessionCookie()) {
+    try {
+      const container = await createRequestContainer();
+      const actor = await container.resolveCallerIdentity();
+      redirectTarget = getRoleHomePath(actor.role);
+    } catch (error) {
+      if (error instanceof DomainError && error.code === "FORBIDDEN") {
         redirectTarget = "/pending-approval";
-      } else if (error.code !== "UNAUTHENTICATED") {
+      } else if (error instanceof ApplicationError) {
+        if (error.code === "FORBIDDEN") {
+          redirectTarget = "/pending-approval";
+        } else if (error.code !== "UNAUTHENTICATED") {
+          throw error;
+        }
+      } else if (
+        !isProductionEnvironment() &&
+        error instanceof Error &&
+        (error.message.includes("CONFIG_ERROR") ||
+          error.message.includes("Supabase"))
+      ) {
+        // Non-production dev/build without configured Supabase renders registration UI cleanly
+      } else {
         throw error;
       }
-    } else if (
-      !isProductionEnvironment() &&
-      error instanceof Error &&
-      (error.message.includes("CONFIG_ERROR") ||
-        error.message.includes("Supabase"))
-    ) {
-      // Non-production dev/build without configured Supabase renders registration UI cleanly
-    } else {
-      throw error;
     }
   }
 

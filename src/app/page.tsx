@@ -4,6 +4,7 @@ import { ApplicationError } from "@/shared/application";
 import { isProductionEnvironment } from "@/shared/config/env";
 import { DomainError, type CampusRole } from "@/shared/domain";
 import { createRequestContainer } from "@/shared/infrastructure/composition";
+import { hasSupabaseAuthSessionCookie } from "./_lib/session-cookie";
 import {
   ArrowRightIcon,
   AwardIcon,
@@ -214,28 +215,30 @@ const CAMPUS_ROLES_SHOWCASE: readonly {
 export default async function HomePage() {
   let redirectTarget: string | null = null;
 
-  try {
-    const container = await createRequestContainer();
-    const actor = await container.resolveCallerIdentity();
-    redirectTarget = getRoleHomePath(actor.role);
-  } catch (error) {
-    if (error instanceof DomainError && error.code === "FORBIDDEN") {
-      redirectTarget = "/pending-approval";
-    } else if (error instanceof ApplicationError) {
-      if (error.code === "FORBIDDEN") {
+  if (await hasSupabaseAuthSessionCookie()) {
+    try {
+      const container = await createRequestContainer();
+      const actor = await container.resolveCallerIdentity();
+      redirectTarget = getRoleHomePath(actor.role);
+    } catch (error) {
+      if (error instanceof DomainError && error.code === "FORBIDDEN") {
         redirectTarget = "/pending-approval";
-      } else if (error.code !== "UNAUTHENTICATED") {
+      } else if (error instanceof ApplicationError) {
+        if (error.code === "FORBIDDEN") {
+          redirectTarget = "/pending-approval";
+        } else if (error.code !== "UNAUTHENTICATED") {
+          throw error;
+        }
+      } else if (
+        !isProductionEnvironment() &&
+        error instanceof Error &&
+        (error.message.includes("CONFIG_ERROR") ||
+          error.message.includes("Supabase"))
+      ) {
+        // Non-production dev/build without configured Supabase renders landing UI
+      } else {
         throw error;
       }
-    } else if (
-      !isProductionEnvironment() &&
-      error instanceof Error &&
-      (error.message.includes("CONFIG_ERROR") ||
-        error.message.includes("Supabase"))
-    ) {
-      // Non-production dev/build without configured Supabase renders landing UI
-    } else {
-      throw error;
     }
   }
 

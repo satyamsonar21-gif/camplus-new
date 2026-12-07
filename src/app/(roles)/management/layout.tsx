@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { AppShell, getRoleNavItems } from "@/presentation";
-import { requireRoleAccess } from "../_lib/role-guard";
+import {
+  getCachedMyNotifications,
+  requireRoleAccess,
+} from "../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -11,10 +14,7 @@ export default async function ManagementLayout({
 }) {
   const { actor, container } = await requireRoleAccess("Institutional Management");
 
-  const notifs = await container.listMyNotificationsUseCase.execute(actor, {
-    page: 1,
-    pageSize: 20,
-  });
+  const notifs = await getCachedMyNotifications(container, actor, 20);
   const unreadNotifications = notifs.items.filter((n) => !n.readAt).length;
 
   return (

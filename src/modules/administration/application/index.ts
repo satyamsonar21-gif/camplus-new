@@ -399,6 +399,8 @@ export class InspectAdminAuditLogsUseCase {
 }
 
 export class ListActiveReferenceTaxonomyUseCase {
+  private inflightTaxonomy: Promise<ActiveTaxonomyDto> | null = null;
+
   constructor(private readonly adminRepo: AdministrationRepositoryPort) {}
 
   async execute(actor: VerifiedIdentityContext): Promise<ActiveTaxonomyDto> {
@@ -409,7 +411,15 @@ export class ListActiveReferenceTaxonomyUseCase {
         403
       );
     }
-    return this.adminRepo.listActiveTaxonomy();
+    if (!this.inflightTaxonomy) {
+      this.inflightTaxonomy = this.adminRepo
+        .listActiveTaxonomy()
+        .catch((err) => {
+          this.inflightTaxonomy = null;
+          throw err;
+        });
+    }
+    return this.inflightTaxonomy;
   }
 }
 
