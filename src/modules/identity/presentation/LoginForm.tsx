@@ -22,7 +22,6 @@ import {
   GraduationCapIcon,
   LockIcon,
   MailIcon,
-  ShieldCheckIcon,
   SlidersIcon,
   XIcon,
   extractSafeApiError,
@@ -50,7 +49,7 @@ const LOGIN_ROLE_TILES: readonly {
   { role: "Director", shortLabel: "Director", Icon: AwardIcon },
   {
     role: "Institutional Management",
-    shortLabel: "Campus Mgmt.",
+    shortLabel: "Management",
     Icon: SlidersIcon,
   },
 ];
@@ -281,15 +280,15 @@ export function LoginForm({
 
   return (
     <div className="space-y-5">
-      {/* Role Selector Tiles */}
+      {/* Role Selector Pills */}
       <div>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
           Select Your Role
         </p>
         <div
           role="group"
           aria-label="Select institutional role"
-          className="grid grid-cols-3 gap-2 sm:grid-cols-5"
+          className="grid grid-cols-3 gap-1.5 sm:grid-cols-5"
         >
           {LOGIN_ROLE_TILES.map((tile) => {
             const Icon = tile.Icon;
@@ -300,16 +299,16 @@ export function LoginForm({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setSelectedRole(tile.role)}
-                className={`flex flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center transition-all ${
+                className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 text-center transition-all ${
                   active
-                    ? "border-blue-600 bg-blue-50 text-blue-700 ring-2 ring-blue-600/20"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50/40 hover:text-slate-900"
+                    ? "border-[#0d4a5a] bg-[#0d4a5a] text-white shadow-sm"
+                    : "border-slate-200/90 bg-white/95 text-slate-700 hover:border-slate-300 hover:bg-white"
                 }`}
               >
                 <Icon
-                  className={`h-4 w-4 ${active ? "text-blue-600" : "text-slate-500"}`}
+                  className={`h-3.5 w-3.5 ${active ? "text-white" : "text-slate-500"}`}
                 />
-                <span className="text-[11px] font-semibold leading-tight">
+                <span className="truncate max-w-full text-[10.5px] font-semibold leading-tight">
                   {tile.shortLabel}
                 </span>
               </button>
@@ -379,12 +378,12 @@ export function LoginForm({
                 setEmail(e.target.value);
                 if (emailInvalid) setEmailInvalid(false);
               }}
-              placeholder="you@institution.edu"
+              placeholder="you@rcpit.ac.in"
               disabled={submitting}
-              className={`block h-11 w-full rounded-xl border bg-white pl-10 pr-3.5 text-sm text-slate-900 shadow-2xs transition-all duration-150 placeholder:text-slate-400 focus:outline-none focus:ring-4 disabled:bg-slate-100 ${
+              className={`block h-11 w-full rounded-lg border bg-white/95 pl-10 pr-3.5 text-sm text-slate-900 shadow-2xs transition-all duration-150 placeholder:text-slate-400 focus:outline-none focus:ring-4 disabled:bg-slate-100 ${
                 emailInvalid
                   ? "border-rose-400 focus:border-rose-600 focus:ring-rose-500/15"
-                  : "border-slate-300 focus:border-blue-600 focus:ring-blue-500/15"
+                  : "border-slate-200 focus:border-[#0d4a5a] focus:ring-[#0d4a5a]/15"
               }`}
             />
           </div>
@@ -428,10 +427,10 @@ export function LoginForm({
               }}
               placeholder="Enter your password"
               disabled={submitting}
-              className={`block h-11 w-full rounded-xl border bg-white pl-10 pr-11 text-sm text-slate-900 shadow-2xs transition-all duration-150 placeholder:text-slate-400 focus:outline-none focus:ring-4 disabled:bg-slate-100 ${
+              className={`block h-11 w-full rounded-lg border bg-white/95 pl-10 pr-11 text-sm text-slate-900 shadow-2xs transition-all duration-150 placeholder:text-slate-400 focus:outline-none focus:ring-4 disabled:bg-slate-100 ${
                 passwordInvalid
                   ? "border-rose-400 focus:border-rose-600 focus:ring-rose-500/15"
-                  : "border-slate-300 focus:border-blue-600 focus:ring-blue-500/15"
+                  : "border-slate-200 focus:border-[#0d4a5a] focus:ring-[#0d4a5a]/15"
               }`}
             />
             <button
@@ -468,7 +467,7 @@ export function LoginForm({
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
               disabled={submitting}
-              className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              className="h-4 w-4 rounded border-slate-300 accent-[#0d4a5a] focus:ring-[#0d4a5a]"
             />
             <span>Remember me</span>
           </label>
@@ -480,7 +479,7 @@ export function LoginForm({
               setForgotSuccess(null);
               setForgotOpen(true);
             }}
-            className="font-semibold text-blue-600 hover:text-blue-800 hover:underline"
+            className="font-semibold text-[#0d4a5a] hover:text-[#0f2d5c] hover:underline"
           >
             Forgot Password?
           </button>
@@ -492,7 +491,7 @@ export function LoginForm({
           whileHover={submitting || prefersReducedMotion ? undefined : { y: -1 }}
           whileTap={submitting || prefersReducedMotion ? undefined : { scale: 0.985 }}
           transition={{ type: "spring", stiffness: 420, damping: 32 }}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 transition-colors duration-150 hover:bg-blue-700 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0d4a5a] px-4 text-sm font-semibold text-white shadow-sm shadow-slate-900/15 transition-colors duration-150 hover:bg-[#093a47] hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60"
         >
           {submitting ? (
             <span
@@ -507,17 +506,17 @@ export function LoginForm({
 
       <div className="relative">
         <div className="absolute inset-0 flex items-center" aria-hidden="true">
-          <div className="w-full border-t border-slate-200" />
+          <div className="w-full border-t border-slate-300/70" />
         </div>
-        <div className="relative flex justify-center text-xs uppercase tracking-wide">
-          <span className="bg-white px-3 text-slate-500">OR</span>
+        <div className="relative flex justify-center text-xs lowercase tracking-wide">
+          <span className="rounded-full bg-white/90 px-3 text-slate-500">or</span>
         </div>
       </div>
 
       <button
         type="button"
         onClick={handleGoogleClick}
-        className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 shadow-2xs transition-all duration-150 hover:border-blue-300 hover:bg-blue-50/40"
+        className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 shadow-2xs transition-all duration-150 hover:border-slate-300 hover:bg-slate-50"
       >
         <svg
           aria-hidden="true"
@@ -555,18 +554,11 @@ export function LoginForm({
         Don&apos;t have an account?{" "}
         <Link
           href={`/register?role=${encodeURIComponent(selectedRole)}`}
-          className="font-semibold text-blue-600 hover:text-blue-800 hover:underline"
+          className="font-semibold text-[#0d4a5a] hover:text-[#0f2d5c] hover:underline"
         >
-          Create New Account
+          Create one
         </Link>
       </p>
-
-      <div className="flex justify-center pt-1">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-medium text-slate-600">
-          <ShieldCheckIcon className="h-3.5 w-3.5 text-emerald-600" />
-          Secured with enterprise-grade encryption
-        </span>
-      </div>
 
       {/* Forgot Password Modal */}
       <AnimatePresence>

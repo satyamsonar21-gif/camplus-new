@@ -65,8 +65,8 @@ const ROLE_OPTIONS: readonly {
   },
   {
     role: "Institutional Management",
-    title: "Campus Management",
-    description: "Configure policies, roles & analytics",
+    title: "Management",
+    description: "Policies, roles & analytics",
     Icon: SlidersIcon,
   },
 ];
@@ -263,28 +263,25 @@ export function RegisterForm({
   return (
     <div className="space-y-6">
       {/* Step 1 — Role Selection Cards */}
-      <section
-        aria-label="Step 1: Select Your Role"
-        className="rounded-3xl border border-blue-100 bg-white p-5 shadow-lg shadow-blue-950/5 sm:p-7"
-      >
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <section aria-label="Step 1: Select Your Role">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-blue-700">
+            <span className="inline-flex items-center rounded-full bg-[#0f2d5c]/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#0f2d5c]">
               Step 1
             </span>
-            <h2 className="font-display mt-1.5 text-lg font-bold text-slate-900">
-              Select Your Institutional Role
+            <h2 className="mt-1.5 text-base font-bold text-[#0f2d5c]">
+              Select Your Role
             </h2>
           </div>
           <p className="text-xs text-slate-500">
-            Accounts with privileged access require verification
+            Staff &amp; authority roles require verification
           </p>
         </div>
 
         <div
           role="group"
-          aria-label="Registration role selection"
-          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
+          aria-label="Select Your Institutional Role"
+          className="grid grid-cols-2 gap-2.5 sm:grid-cols-5"
         >
           {ROLE_OPTIONS.map((opt) => {
             const Icon = opt.Icon;
@@ -295,32 +292,32 @@ export function RegisterForm({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => setRequestedRole(opt.role)}
-                className={`relative flex flex-col items-start rounded-2xl border p-4 text-left transition-all ${
+                className={`relative flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
                   selected
-                    ? "border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/20"
-                    : "border-slate-200 bg-white hover:border-blue-200 hover:bg-blue-50/30"
+                    ? "border-[#0f2d5c] bg-slate-50 ring-2 ring-[#0f2d5c]/15"
+                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70"
                 }`}
               >
-                <div className="flex w-full items-center justify-between gap-2">
+                <div className="flex w-full items-center justify-between gap-1.5">
                   <span
-                    className={`inline-flex h-9 w-9 items-center justify-center rounded-xl ${
+                    className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${
                       selected
-                        ? "bg-blue-600 text-white shadow-xs"
+                        ? "bg-[#0f2d5c] text-white shadow-xs"
                         : "bg-slate-100 text-slate-600"
                     }`}
                   >
                     <Icon className="h-4 w-4" />
                   </span>
                   {selected ? (
-                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-white">
-                      <CheckIcon className="h-3 w-3" />
+                    <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#0f2d5c] text-white">
+                      <CheckIcon className="h-2.5 w-2.5" />
                     </span>
                   ) : null}
                 </div>
-                <span className="font-display mt-3 text-sm font-bold text-slate-900">
+                <span className="mt-2.5 text-xs font-bold text-[#0f2d5c]">
                   {opt.title}
                 </span>
-                <span className="mt-1 text-[11px] leading-snug text-slate-600">
+                <span className="mt-0.5 text-[11px] leading-snug text-slate-500">
                   {opt.description}
                 </span>
               </button>
@@ -329,22 +326,22 @@ export function RegisterForm({
         </div>
       </section>
 
-      {/* Step 2 — Account Details Card */}
+      {/* Step 2 — Account Details Section */}
       <section
         aria-label="Step 2: Fill in Your Details"
-        className="rounded-3xl border border-blue-100 bg-white p-5 shadow-xl shadow-blue-950/5 sm:p-8"
+        className="border-t border-slate-200/80 pt-6"
       >
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-blue-700">
+            <span className="inline-flex items-center rounded-full bg-[#0f2d5c]/10 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-[#0f2d5c]">
               Step 2
             </span>
-            <h2 className="font-display mt-1.5 text-lg font-bold text-slate-900">
+            <h2 className="mt-1.5 text-base font-bold text-[#0f2d5c]">
               Fill in Your Details
             </h2>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-[#0f2d5c]">
             <span>Selected Role:</span>
             <strong>{selectedRoleOption.title}</strong>
           </span>
@@ -352,7 +349,7 @@ export function RegisterForm({
 
         {/* Controlled onboarding & zero self-elevation transparency banner */}
         {!isStudent ? (
-          <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs leading-relaxed text-amber-950">
+          <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs leading-relaxed text-amber-950">
             <strong>Verification Required ({selectedRoleOption.title}):</strong>{" "}
             Campus staff and authority roles are never self-granted upon signup.
             Unless your email matches an institutional pre-approval roster, your
@@ -361,7 +358,7 @@ export function RegisterForm({
             Institutional Management verification.
           </div>
         ) : (
-          <div className="mb-5 rounded-2xl border border-blue-100 bg-blue-50/60 px-4 py-3 text-xs leading-relaxed text-slate-700">
+          <div className="mb-5 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-xs leading-relaxed text-slate-700">
             <strong>Student Onboarding:</strong> Registrations using an active
             institutional email domain activate automatically; all other domains
             enter verification review before portal access opens.
@@ -402,7 +399,7 @@ export function RegisterForm({
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="e.g., Ananya Deshmukh"
                 disabled={submitting}
-                className="mt-1.5 block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                className="mt-1.5 block h-11 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f2d5c] focus:outline-none focus:ring-4 focus:ring-[#0f2d5c]/15"
               />
             </div>
 
@@ -426,7 +423,7 @@ export function RegisterForm({
                 onChange={(e) => setInstitutionalCode(e.target.value)}
                 placeholder={isStudent ? "e.g., RCPIT2026CS042" : "e.g., EMP-COMP-108"}
                 disabled={submitting}
-                className="mt-1.5 block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                className="mt-1.5 block h-11 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f2d5c] focus:outline-none focus:ring-4 focus:ring-[#0f2d5c]/15"
               />
             </div>
 
@@ -438,18 +435,28 @@ export function RegisterForm({
               >
                 Institutional Email <span className="text-rose-600">*</span>
               </label>
-              <input
-                id={emailId}
-                name="email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@campus.edu"
-                disabled={submitting}
-                className="mt-1.5 block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
-              />
+              <div className="relative mt-1.5">
+                <input
+                  id={emailId}
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@rcpit.ac.in"
+                  disabled={submitting}
+                  className="block h-11 w-full rounded-lg border border-slate-200 bg-white pl-3.5 pr-24 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f2d5c] focus:outline-none focus:ring-4 focus:ring-[#0f2d5c]/15"
+                />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-2 flex items-center"
+                >
+                  <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                    @rcpit.ac.in
+                  </span>
+                </span>
+              </div>
             </div>
 
             {/* Department */}
@@ -474,7 +481,7 @@ export function RegisterForm({
                 value={isInstitutionWideRole ? "" : departmentId}
                 onChange={(e) => setDepartmentId(e.target.value)}
                 disabled={submitting || loadingDepartments || isInstitutionWideRole}
-                className="mt-1.5 block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15 disabled:bg-slate-100"
+                className="mt-1.5 block h-11 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 focus:border-[#0f2d5c] focus:outline-none focus:ring-4 focus:ring-[#0f2d5c]/15 disabled:bg-slate-100"
               >
                 {isInstitutionWideRole ? (
                   <option value="">
@@ -516,7 +523,7 @@ export function RegisterForm({
                     : "e.g., Assistant Professor (Optional)"
                 }
                 disabled={submitting}
-                className="mt-1.5 block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                className="mt-1.5 block h-11 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f2d5c] focus:outline-none focus:ring-4 focus:ring-[#0f2d5c]/15"
               />
             </div>
 
@@ -535,7 +542,7 @@ export function RegisterForm({
                   value={academicYear}
                   onChange={(e) => setAcademicYear(e.target.value)}
                   disabled={submitting}
-                  className="mt-1.5 block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  className="mt-1.5 block h-11 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 focus:border-[#0f2d5c] focus:outline-none focus:ring-4 focus:ring-[#0f2d5c]/15"
                 >
                   <option value="">Select year (optional)</option>
                   {ACADEMIC_YEARS.map((yr) => (
@@ -553,7 +560,7 @@ export function RegisterForm({
                   onChange={(e) => setAcademicYear(e.target.value)}
                   placeholder="e.g., Academic Block A"
                   disabled={submitting}
-                  className="mt-1.5 block h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  className="mt-1.5 block h-11 w-full rounded-lg border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f2d5c] focus:outline-none focus:ring-4 focus:ring-[#0f2d5c]/15"
                 />
               )}
             </div>
@@ -577,7 +584,7 @@ export function RegisterForm({
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="At least 8 characters"
                   disabled={submitting}
-                  className="block h-11 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  className="block h-11 w-full rounded-lg border border-slate-200 bg-white pl-3.5 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f2d5c] focus:outline-none focus:ring-4 focus:ring-[#0f2d5c]/15"
                 />
                 <button
                   type="button"
@@ -585,7 +592,7 @@ export function RegisterForm({
                   disabled={submitting}
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-pressed={showPassword}
-                  className="absolute inset-y-0 right-0 flex items-center justify-center rounded-r-xl px-3 text-slate-500 hover:text-slate-800"
+                  className="absolute inset-y-0 right-0 flex items-center justify-center rounded-r-lg px-3 text-slate-500 hover:text-slate-800"
                 >
                   {showPassword ? (
                     <EyeOffIcon className="h-4 w-4" />
@@ -604,7 +611,7 @@ export function RegisterForm({
                       strength.score === 4
                         ? "bg-emerald-500"
                         : strength.score === 3
-                          ? "bg-blue-600"
+                          ? "bg-[#0f2d5c]"
                           : strength.score === 2
                             ? "bg-amber-500"
                             : "bg-rose-500";
@@ -656,7 +663,7 @@ export function RegisterForm({
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter your password"
                   disabled={submitting}
-                  className="block h-11 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-4 focus:ring-blue-500/15"
+                  className="block h-11 w-full rounded-lg border border-slate-200 bg-white pl-3.5 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0f2d5c] focus:outline-none focus:ring-4 focus:ring-[#0f2d5c]/15"
                 />
                 <button
                   type="button"
@@ -668,7 +675,7 @@ export function RegisterForm({
                       : "Show confirm password"
                   }
                   aria-pressed={showConfirm}
-                  className="absolute inset-y-0 right-0 flex items-center justify-center rounded-r-xl px-3 text-slate-500 hover:text-slate-800"
+                  className="absolute inset-y-0 right-0 flex items-center justify-center rounded-r-lg px-3 text-slate-500 hover:text-slate-800"
                 >
                   {showConfirm ? (
                     <EyeOffIcon className="h-4 w-4" />
@@ -692,7 +699,7 @@ export function RegisterForm({
           </div>
 
           {/* Terms Agreement */}
-          <div className="flex items-start gap-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-700">
+          <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-700">
             <input
               id={termsId}
               name="acceptedTerms"
@@ -700,20 +707,20 @@ export function RegisterForm({
               checked={acceptedTerms}
               onChange={(e) => setAcceptedTerms(e.target.checked)}
               disabled={submitting}
-              className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#0f2d5c] focus:ring-[#0f2d5c]"
             />
             <label htmlFor={termsId} className="leading-relaxed">
               I agree to the{" "}
               <Link
                 href="/terms"
-                className="font-semibold text-blue-600 hover:underline"
+                className="font-semibold text-[#0f2d5c] hover:underline"
               >
                 Terms of Service
               </Link>{" "}
               and{" "}
               <Link
                 href="/privacy"
-                className="font-semibold text-blue-600 hover:underline"
+                className="font-semibold text-[#0f2d5c] hover:underline"
               >
                 Privacy Policy
               </Link>
@@ -727,7 +734,7 @@ export function RegisterForm({
             whileHover={submitting || prefersReducedMotion ? undefined : { y: -1 }}
             whileTap={submitting || prefersReducedMotion ? undefined : { scale: 0.99 }}
             transition={{ type: "spring", stiffness: 420, damping: 32 }}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 text-sm font-semibold text-white shadow-md shadow-blue-600/20 transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0f2d5c] px-6 text-sm font-semibold text-white shadow-sm shadow-slate-900/15 transition-colors hover:bg-[#173d7a] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {submitting ? (
               <span
@@ -742,19 +749,15 @@ export function RegisterForm({
       </section>
 
       {/* Bottom Trust Strip */}
-      <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-white/90 px-5 py-4 text-xs text-slate-600 shadow-xs sm:flex-row">
+      <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 pt-5 text-xs text-slate-600 sm:flex-row">
         <div className="flex flex-wrap items-center justify-center gap-4 font-medium">
           <span className="inline-flex items-center gap-1.5 text-slate-700">
-            <LockIcon className="h-3.5 w-3.5 text-blue-600" />
-            Secure Registration
+            <LockIcon className="h-3.5 w-3.5 text-[#0f2d5c]" />
+            Encrypted Data
           </span>
           <span className="inline-flex items-center gap-1.5 text-slate-700">
             <ShieldCheckIcon className="h-3.5 w-3.5 text-emerald-600" />
-            Role-Based Access
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-slate-700">
-            <CheckCircleIcon className="h-3.5 w-3.5 text-blue-600" />
-            Verified &amp; Monitored
+            Verified Access
           </span>
         </div>
 
@@ -762,7 +765,7 @@ export function RegisterForm({
           Already have an account?{" "}
           <Link
             href="/login"
-            className="font-semibold text-blue-600 hover:underline"
+            className="font-semibold text-[#0f2d5c] hover:underline"
           >
             Back to Login
           </Link>

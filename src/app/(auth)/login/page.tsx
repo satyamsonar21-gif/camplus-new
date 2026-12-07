@@ -7,38 +7,14 @@ import { createRequestContainer } from "@/shared/infrastructure/composition";
 import { hasSupabaseAuthSessionCookie } from "../../_lib/session-cookie";
 import {
   ArrowLeftIcon,
-  AwardIcon,
   ClockIcon,
+  LockIcon,
   ShieldCheckIcon,
   getRoleHomePath,
 } from "@/presentation";
 import { LoginForm } from "@/modules/identity/presentation";
 
 export const dynamic = "force-dynamic";
-
-const LOGIN_VALUE_ROWS = [
-  {
-    title: "Secure & Private",
-    detail:
-      "Role-scoped PostgreSQL RLS policies, private verified evidence storage, and redacted internal notes.",
-    Icon: ShieldCheckIcon,
-    iconTone: "bg-blue-100 text-blue-700",
-  },
-  {
-    title: "Track in Real-Time",
-    detail:
-      "Live status updates, clarification alerts, business-hours SLA clocks, and instant tracking references.",
-    Icon: ClockIcon,
-    iconTone: "bg-emerald-100 text-emerald-700",
-  },
-  {
-    title: "Better Campus, Better Tomorrow",
-    detail:
-      "Collaborative accountability across Students, Faculty, HODs, the Director, and Campus Management.",
-    Icon: AwardIcon,
-    iconTone: "bg-indigo-100 text-indigo-700",
-  },
-] as const;
 
 function parseRoleParam(rawRole?: string): CampusRole | null {
   if (!rawRole) return null;
@@ -93,172 +69,145 @@ export default async function LoginPage({
   return (
     <main
       id="main-content"
-      tabIndex={-1}
-      className="grid min-h-screen bg-white lg:grid-cols-2"
+      className="relative min-h-screen overflow-hidden bg-[#0f2d5c]"
     >
-      {/* Left Panel: Soft Ice-Blue Institutional Showcase */}
-      <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-blue-100 bg-gradient-to-br from-[#f4f7fe] via-[#eef4ff] to-[#f8fbff] p-10 text-slate-900 lg:flex xl:p-14">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-blue-200/40 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-indigo-200/35 blur-3xl"
-        />
+      {/* Full-Viewport Campus Colonnade Backdrop */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/images/rcpit-campus-login.png"
+        alt="R. C. Patel Institute of Technology, Shirpur main entrance colonnade"
+        fetchPriority="high"
+        className="absolute inset-0 h-full w-full object-cover object-center"
+      />
 
-        <div className="relative z-10 flex items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-sm shadow-blue-600/25"
-            >
-              <ShieldCheckIcon className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="font-display text-base font-extrabold tracking-tight text-slate-900">
-                Campus Plus
-              </p>
-              <p className="text-xs font-medium text-slate-600">
-                R. C. Patel Institute of Technology, Shirpur
-              </p>
-            </div>
-          </Link>
-        </div>
+      {/* Atmospheric Overlay Scrims */}
+      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-900/40 to-slate-950/25" />
+      <div className="absolute inset-0 bg-gradient-to-r from-slate-950/45 via-transparent to-slate-950/20" />
 
-        <div className="relative z-10 my-auto max-w-lg py-8">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 shadow-2xs">
-            <span
-              aria-hidden="true"
-              className="h-2 w-2 rounded-full bg-emerald-500"
-            />
-            Welcome Back!
-          </span>
-
-          <h2 className="font-display mt-4 text-3xl font-extrabold tracking-tight text-slate-950 xl:text-4xl">
-            Sign in to continue your journey with{" "}
-            <span className="bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-              Campus Plus
-            </span>
-          </h2>
-          <p className="mt-3 text-sm leading-relaxed text-slate-600 xl:text-base">
-            Access your verified institutional workspace to file grievances,
-            coordinate department investigations, and track SLA resolution
-            progress.
-          </p>
-
-          <ul className="mt-7 space-y-3">
-            {LOGIN_VALUE_ROWS.map((row) => {
-              const Icon = row.Icon;
-              return (
-                <li
-                  key={row.title}
-                  className="flex items-start gap-3.5 rounded-2xl border border-blue-100/90 bg-white/95 p-4 shadow-xs transition-all hover:border-blue-200 hover:shadow-sm"
-                >
-                  <span
-                    className={`mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${row.iconTone}`}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <h3 className="font-display text-sm font-bold text-slate-900">
-                      {row.title}
-                    </h3>
-                    <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                      {row.detail}
-                    </p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-
-        {/* Clean Institutional Campus Architectural Illustration */}
-        <div className="relative z-10 mt-2 rounded-2xl border border-blue-100 bg-white/90 p-4 shadow-xs">
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 420 96"
-            className="h-20 w-full text-blue-600"
-            fill="none"
-          >
-            <rect x="24" y="40" width="84" height="44" rx="4" fill="#eff6ff" stroke="#bfdbfe" strokeWidth="1.5" />
-            <rect x="132" y="18" width="156" height="66" rx="6" fill="#ffffff" stroke="#93c5fd" strokeWidth="1.8" />
-            <rect x="312" y="40" width="84" height="44" rx="4" fill="#eff6ff" stroke="#bfdbfe" strokeWidth="1.5" />
-            <path d="M122 18 L210 4 L298 18 Z" fill="#2563eb" />
-            <rect x="194" y="54" width="32" height="30" rx="3" fill="#dbeafe" stroke="#3b82f6" strokeWidth="1.5" />
-            <rect x="150" y="34" width="18" height="14" rx="2" fill="#dbeafe" />
-            <rect x="178" y="34" width="18" height="14" rx="2" fill="#dbeafe" />
-            <rect x="224" y="34" width="18" height="14" rx="2" fill="#dbeafe" />
-            <rect x="252" y="34" width="18" height="14" rx="2" fill="#dbeafe" />
-            <rect x="42" y="52" width="16" height="14" rx="2" fill="#bfdbfe" />
-            <rect x="70" y="52" width="16" height="14" rx="2" fill="#bfdbfe" />
-            <rect x="332" y="52" width="16" height="14" rx="2" fill="#bfdbfe" />
-            <rect x="360" y="52" width="16" height="14" rx="2" fill="#bfdbfe" />
-            <line x1="12" y1="84" x2="408" y2="84" stroke="#93c5fd" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-          <p className="mt-2 text-center text-[11px] font-semibold text-slate-600">
-            Verified Institutional Identity &middot; 5 Scoped Campus Workspaces
-          </p>
-        </div>
-      </aside>
-
-      {/* Right Panel: Elevated White Sign-In Form Card */}
-      <div className="flex min-h-screen flex-col justify-between bg-[#fafcff] px-4 py-6 sm:px-8 lg:bg-white lg:px-14 lg:py-8">
-        <div className="flex items-center justify-between gap-3">
+      <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-6xl flex-col justify-between px-4 py-6 sm:px-6 lg:px-8 lg:py-10">
+        {/* Top-Left Frosted Back Pill */}
+        <div>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50/50 hover:text-blue-700"
+            className="inline-flex items-center gap-2 rounded-full border border-white/30 bg-white/15 px-4 py-2 text-xs font-semibold text-white backdrop-blur-md transition-colors hover:bg-white/25"
           >
             <ArrowLeftIcon className="h-3.5 w-3.5" />
             <span>Back to Home</span>
           </Link>
-
-          <Link href="/" className="flex items-center gap-2 lg:hidden">
-            <span
-              aria-hidden="true"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white"
-            >
-              <ShieldCheckIcon className="h-4 w-4" />
-            </span>
-            <span className="font-display text-xs font-bold text-slate-900">
-              Campus Plus
-            </span>
-          </Link>
         </div>
 
-        <div className="mx-auto my-auto w-full max-w-md py-6">
-          <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xl shadow-blue-950/5 sm:p-8">
-            <div className="mb-6">
-              <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-                Welcome Back
-              </h1>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                Sign in to continue managing your campus experience.
-              </p>
+        {/* Center 2-Column Frosted Glass Composition */}
+        <div className="my-auto grid items-center gap-8 py-6 lg:grid-cols-12 lg:gap-10">
+          {/* Left Column: Mid-Left Info Card + Bottom-Left Greeting */}
+          <div className="hidden min-h-[540px] flex-col justify-between lg:col-span-6 lg:flex">
+            <div className="mt-10 max-w-sm rounded-2xl border border-white/20 bg-slate-900/45 p-6 text-white shadow-xl backdrop-blur-md">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 text-sky-200">
+                  <ShieldCheckIcon className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-sm font-bold tracking-tight text-white">
+                    Campus Plus
+                  </p>
+                  <p className="text-[11px] font-medium text-sky-200">
+                    RCPIT Official Portal
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 space-y-4">
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-emerald-300">
+                    <ShieldCheckIcon className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-white">
+                      Secure &amp; Encrypted
+                    </p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-slate-200">
+                      Role-isolated case handling, encrypted evidence storage, and
+                      verified institutional access.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-sky-300">
+                    <ClockIcon className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-white">
+                      Real-Time Tracking
+                    </p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-slate-200">
+                      Monitor every review step across Faculty, HOD, and Director
+                      leadership in real time.
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <LoginForm
-              nextPath={params?.next ?? null}
-              oauthError={params?.error ?? null}
-              initialRole={initialRole}
-            />
+            <div className="pt-8">
+              <h1 className="text-4xl font-extrabold tracking-tight text-white xl:text-[2.75rem] xl:leading-[1.1]">
+                Welcome Back
+                <span className="block text-sky-200">to RCPIT Campus Plus!</span>
+              </h1>
+              <p className="mt-3 max-w-md text-sm leading-relaxed text-slate-200">
+                R. C. Patel Institute of Technology, Shirpur — Unified digital
+                grievance resolution and institutional accountability portal.
+              </p>
+
+              <div className="mt-5 flex flex-wrap gap-2.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/45 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md">
+                  <LockIcon className="h-3.5 w-3.5 text-sky-300" />
+                  <span>Encrypted &amp; Secure</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-slate-950/45 px-3.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md">
+                  <ClockIcon className="h-3.5 w-3.5 text-emerald-300" />
+                  <span>Instant Updates</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Floating Frosted Glass Sign-In Card */}
+          <div className="flex flex-col items-center lg:col-span-6 lg:items-end">
+            <div className="w-full max-w-[29rem] rounded-2xl border border-white/50 bg-white/80 p-6 shadow-2xl shadow-slate-950/35 backdrop-blur-xl sm:p-7">
+              <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-[#0f2d5c]/10 px-3 py-1 text-[11px] font-bold text-[#0f2d5c] lg:hidden">
+                <ShieldCheckIcon className="h-3.5 w-3.5" />
+                <span>RCPIT Campus Plus</span>
+              </div>
+
+              <h2 className="text-2xl font-extrabold tracking-tight text-[#0f2d5c] sm:text-[1.75rem]">
+                Welcome Back
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                Sign in with your RCPIT credentials to continue to your Campus Plus
+                dashboard.
+              </p>
+
+              <div className="mt-5">
+                <LoginForm
+                  nextPath={params?.next ?? null}
+                  oauthError={params?.error ?? null}
+                  initialRole={initialRole}
+                />
+              </div>
+            </div>
+
+            <div className="mt-4 flex w-full max-w-md justify-center">
+              <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/55 px-4 py-1.5 text-xs font-medium text-white backdrop-blur-md">
+                <ShieldCheckIcon className="h-3.5 w-3.5 text-emerald-300" />
+                <span>Secured with enterprise-grade encryption</span>
+              </span>
+            </div>
           </div>
         </div>
 
-        <p className="text-center text-xs text-slate-500">
-          Need help?{" "}
-          <Link href="/help" className="font-semibold text-blue-600 hover:underline">
-            Support Center
-          </Link>{" "}
-          &middot;{" "}
-          <Link href="/privacy" className="hover:underline">
-            Privacy
-          </Link>{" "}
-          &middot;{" "}
-          <Link href="/terms" className="hover:underline">
-            Terms
-          </Link>
+        {/* Subtle Spacer Footer on Desktop */}
+        <p className="text-center text-[11px] font-medium text-slate-300/80 lg:text-left">
+          R. C. Patel Institute of Technology, Shirpur · Campus Plus Portal
         </p>
       </div>
     </main>
