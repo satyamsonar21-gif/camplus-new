@@ -288,7 +288,7 @@ export function LoginForm({
         <div
           role="group"
           aria-label="Select institutional role"
-          className="grid grid-cols-3 gap-1.5 sm:grid-cols-5"
+          className="grid grid-cols-3 gap-1.5 sm:grid-cols-[1fr_1fr_1fr_1fr_1.38fr]"
         >
           {LOGIN_ROLE_TILES.map((tile) => {
             const Icon = tile.Icon;
@@ -299,7 +299,7 @@ export function LoginForm({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setSelectedRole(tile.role)}
-                className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2 text-center transition-all ${
+                className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-1.5 py-2 text-center transition-all ${
                   active
                     ? "border-[#0d4a5a] bg-[#0d4a5a] text-white shadow-sm"
                     : "border-slate-200/90 bg-white/95 text-slate-700 hover:border-slate-300 hover:bg-white"
@@ -308,7 +308,7 @@ export function LoginForm({
                 <Icon
                   className={`h-3.5 w-3.5 ${active ? "text-white" : "text-slate-500"}`}
                 />
-                <span className="truncate max-w-full text-[10.5px] font-semibold leading-tight">
+                <span className="whitespace-nowrap text-[10.5px] font-semibold leading-tight">
                   {tile.shortLabel}
                 </span>
               </button>
