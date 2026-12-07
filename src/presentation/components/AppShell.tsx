@@ -245,6 +245,16 @@ export function AppShell({
   }, [pathname, navClickTick]);
 
   useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === "campus_plus_session_sync") {
+        router.refresh();
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [router]);
+
+  useEffect(() => {
     let cancelled = false;
     async function loadSummaryNotifications() {
       try {
@@ -378,6 +388,14 @@ export function AppShell({
         throw new Error(extractSafeApiError(payload, "Sign-out failed."));
       }
       resetPostLoginReveal();
+      try {
+        window.localStorage.setItem(
+          "campus_plus_session_sync",
+          String(Date.now())
+        );
+      } catch {
+        // Ignore storage restrictions cleanly
+      }
       router.replace("/login");
       router.refresh();
     } catch (err) {

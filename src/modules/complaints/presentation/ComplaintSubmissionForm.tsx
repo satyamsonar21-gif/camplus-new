@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -28,6 +29,7 @@ export function ComplaintSubmissionForm({
   recurrenceOfComplaintId,
   recurrenceTrackingRef,
 }: ComplaintSubmissionFormProps) {
+  const router = useRouter();
   const titleId = useId();
   const titleErrorId = useId();
   const categoryIdField = useId();
@@ -60,6 +62,7 @@ export function ComplaintSubmissionForm({
   const [suggestedPriority, setSuggestedPriority] = useState(defaultPriority);
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [errorTitle, setErrorTitle] = useState("Submission validation error");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
@@ -90,6 +93,7 @@ export function ComplaintSubmissionForm({
   }
 
   function validateForm(): boolean {
+    setErrorTitle("Submission validation error");
     setErrorMessage(null);
     setTitleError(null);
     setDescriptionError(null);
@@ -141,12 +145,20 @@ export function ComplaintSubmissionForm({
       const payload = await response.json().catch(() => null);
       if (!response.ok || !payload) {
         setShowReviewModal(false);
-        setErrorMessage(
-          extractSafeApiError(
-            payload,
-            "Unable to submit complaint. Please review your details and retry."
-          )
+        const safeMsg = extractSafeApiError(
+          payload,
+          "Unable to submit complaint. Please review your details and retry."
         );
+        if (response.status === 401 || response.status === 403) {
+          setErrorTitle("Session or role authorization error");
+          setErrorMessage(
+            `${safeMsg} If you switched accounts or roles in another browser tab (such as signing in as Institutional Management or staff), reload or sign back in as an active Student.`
+          );
+          router.refresh();
+        } else {
+          setErrorTitle("Submission validation error");
+          setErrorMessage(safeMsg);
+        }
         return;
       }
 
@@ -163,8 +175,9 @@ export function ComplaintSubmissionForm({
           copyText: created.trackingRef,
         },
       });
-    } catch {
+      } catch {
       setShowReviewModal(false);
+      setErrorTitle("Submission validation error");
       setErrorMessage(
         "Network error while submitting complaint. Please try again."
       );
@@ -344,7 +357,7 @@ export function ComplaintSubmissionForm({
       {errorMessage ? (
         <AlertBanner
           variant="error"
-          title="Submission validation error"
+          title={errorTitle}
           message={errorMessage}
           onDismiss={() => setErrorMessage(null)}
         />

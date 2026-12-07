@@ -208,6 +208,17 @@ export function LoginForm({
           ? typedPayload.redirectPath
           : "/";
 
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(
+            "campus_plus_session_sync",
+            String(Date.now())
+          );
+        } catch {
+          // Ignore storage restrictions cleanly
+        }
+      }
+
       if (typeof window !== "undefined" && target !== "/pending-approval") {
         try {
           window.sessionStorage.setItem("cp_just_logged_in", "1");
