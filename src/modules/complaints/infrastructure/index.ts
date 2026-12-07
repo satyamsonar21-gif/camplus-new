@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PaginatedResult, PaginationParams } from "@/shared/application";
-import type { ComplaintStatus } from "@/shared/domain";
+import type { CampusRole, ComplaintStatus } from "@/shared/domain";
 import { mapSupabaseError, type Database } from "@/shared/infrastructure";
 import type {
   ComplaintListFilters,
@@ -17,9 +17,11 @@ import type {
   TransitionComplaintResultDto,
 } from "../application";
 import type {
+  EscalationRecordDto,
   RawAuditEventRecord,
   RawClarificationRecord,
   RawComplaintDetailRecord,
+  ReporterMetadataDto,
 } from "../domain";
 
 export class SupabaseComplaintRepository
@@ -138,6 +140,12 @@ export class SupabaseComplaintRepository
     if (filters.assignedToUserId) {
       query = query.eq("current_assignee_id", filters.assignedToUserId);
     }
+    if (filters.assignedOrUnassignedInboxUserId) {
+      const uid = filters.assignedOrUnassignedInboxUserId;
+      query = query.or(
+        `current_assignee_id.eq.${uid},and(current_assignee_id.is.null,status.in.(Submitted,"Under review",Forwarded))`
+      );
+    }
     if (filters.departmentId) {
       query = query.eq("department_id", filters.departmentId);
     }
@@ -186,7 +194,7 @@ export class SupabaseComplaintRepository
     if (cErr) throw mapSupabaseError(cErr);
     if (!c) return null;
 
-    const [auditRes, clarRes, fwdRes, attRes] = await Promise.all([
+    const [auditRes, clarRes, fwdRes, attRes, escRes] = await Promise.all([
       this.supabase
         .from("complaint_audit_history")
         .select("*")
@@ -207,12 +215,72 @@ export class SupabaseComplaintRepository
         .eq("complaint_id", complaintId)
         .eq("upload_status", "verified")
         .order("created_at", { ascending: true }),
+      this.supabase
+        .from("complaint_escalations")
+        .select(
+          "id, escalation_level, trigger_type, triggered_by, target_role_id, target_department_id, reason, status, created_at"
+        )
+        .eq("complaint_id", complaintId)
+        .order("created_at", { ascending: true }),
     ]);
 
     if (auditRes.error) throw mapSupabaseError(auditRes.error);
     if (clarRes.error) throw mapSupabaseError(clarRes.error);
     if (fwdRes.error) throw mapSupabaseError(fwdRes.error);
     if (attRes.error) throw mapSupabaseError(attRes.error);
+    if (escRes.error) throw mapSupabaseError(escRes.error);
+
+    const escalationRows = escRes.data ?? [];
+    const profileIdsToFetch = Array.from(
+      new Set(
+        [
+          c.creator_id,
+          ...escalationRows
+            .map((e) => e.triggered_by)
+            .filter((v): v is string => typeof v === "string" && v.length > 0),
+        ]
+      )
+    );
+    const targetRoleIds = Array.from(
+      new Set(escalationRows.map((e) => e.target_role_id))
+    );
+
+    const [profilesRes, rolesRes] = await Promise.all([
+      profileIdsToFetch.length > 0
+        ? this.supabase
+            .from("user_profiles")
+            .select(
+              "id, full_name, email, institutional_code, primary_department_id"
+            )
+            .in("id", profileIdsToFetch)
+        : Promise.resolve({ data: [], error: null }),
+      targetRoleIds.length > 0
+        ? this.supabase
+            .from("roles")
+            .select("id, code")
+            .in("id", targetRoleIds)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+
+    const profileById = new Map(
+      (!profilesRes.error ? (profilesRes.data ?? []) : []).map((p) => [
+        p.id,
+        p,
+      ])
+    );
+    const roleById = new Map(
+      (!rolesRes.error ? (rolesRes.data ?? []) : []).map((r) => [r.id, r.code])
+    );
+
+    const creatorProfile = profileById.get(c.creator_id);
+    const reporter: ReporterMetadataDto | null = creatorProfile
+      ? {
+          fullName: creatorProfile.full_name,
+          email: creatorProfile.email,
+          institutionalCode: creatorProfile.institutional_code,
+          departmentId: creatorProfile.primary_department_id,
+        }
+      : null;
 
     const auditHistory: RawAuditEventRecord[] = (auditRes.data ?? []).map(
       (a) => ({
@@ -229,6 +297,46 @@ export class SupabaseComplaintRepository
         createdAt: a.created_at,
       })
     );
+
+    const escalationRoleByActorLevel = new Map<string, CampusRole>();
+    for (const evt of auditHistory) {
+      if (
+        evt.actionType === "COMPLAINT_ESCALATED" &&
+        evt.actorId &&
+        (evt.actorRoleSnapshot === "Faculty" ||
+          evt.actorRoleSnapshot === "HOD" ||
+          evt.actorRoleSnapshot === "Director")
+      ) {
+        const lvl = Number(evt.metadata?.escalation_level ?? 0);
+        escalationRoleByActorLevel.set(
+          `${evt.actorId}:${lvl}`,
+          evt.actorRoleSnapshot as CampusRole
+        );
+      }
+    }
+
+    const escalations: EscalationRecordDto[] = escalationRows.map((esc) => {
+      const targetCode = roleById.get(esc.target_role_id);
+      const triggerProfile = esc.triggered_by
+        ? profileById.get(esc.triggered_by)
+        : undefined;
+      return {
+        id: esc.id,
+        escalationLevel: esc.escalation_level,
+        triggerType: esc.trigger_type,
+        targetRoleCode: targetCode === "Director" ? "Director" : "HOD",
+        targetDepartmentId: esc.target_department_id,
+        reason: esc.reason,
+        status: esc.status,
+        triggeredByName: triggerProfile?.full_name ?? null,
+        triggeredByRole: esc.triggered_by
+          ? (escalationRoleByActorLevel.get(
+              `${esc.triggered_by}:${esc.escalation_level}`
+            ) ?? null)
+          : null,
+        createdAt: esc.created_at,
+      };
+    });
 
     const clarifications: RawClarificationRecord[] = (clarRes.data ?? []).map(
       (cl) => ({
@@ -267,6 +375,8 @@ export class SupabaseComplaintRepository
         escalationLevel: c.escalation_level,
         resolutionSummary: c.resolution_summary,
         resolvedAt: c.resolved_at,
+        reporter,
+        escalations,
         closedAt: c.closed_at,
         version: c.version,
         createdAt: c.created_at,
@@ -489,8 +599,6 @@ export class SupabaseComplaintRepository
 
     if (input.actorRole === "Student") {
       query = query.eq("creator_id", input.actorUserId);
-    } else {
-      query = query.eq("current_assignee_id", input.actorUserId);
     }
 
     const { data, error } = await query;
@@ -498,8 +606,20 @@ export class SupabaseComplaintRepository
       throw mapSupabaseError(error, "Failed to load dashboard complaint metrics.");
     }
 
-    const rows = data ?? [];
+    const rawRows = data ?? [];
+    const rows =
+      input.actorRole === "Student"
+        ? rawRows
+        : rawRows.filter(
+            (row) =>
+              row.current_assignee_id === input.actorUserId ||
+              (row.current_assignee_id === null &&
+                (row.status === "Submitted" ||
+                  row.status === "Under review" ||
+                  row.status === "Forwarded"))
+          );
     let submittedOrReviewCount = 0;
+    let directIntakeCount = 0;
     let newAssignmentsCount = 0;
     let underInvestigationCount = 0;
     let awaitingInfoCount = 0;
@@ -512,6 +632,14 @@ export class SupabaseComplaintRepository
     let firstAwaitingInfoComplaintId: string | null = null;
 
     for (const row of rows) {
+      if (
+        row.current_assignee_id === null &&
+        (row.status === "Submitted" ||
+          row.status === "Under review" ||
+          row.status === "Forwarded")
+      ) {
+        directIntakeCount += 1;
+      }
       switch (row.status) {
         case "Submitted":
         case "Under review":
@@ -606,6 +734,7 @@ export class SupabaseComplaintRepository
       resolvedCount: resolvedOnlyCount + closedCount,
       closedCount,
       newAssignmentsCount,
+      directIntakeCount,
       underInvestigationCount: underInvestigationCount + escalatedCount,
       escalatedCount,
       firstActiveComplaintId,

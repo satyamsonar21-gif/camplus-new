@@ -43,8 +43,9 @@ export interface ComplaintListFilters {
   readonly departmentId?: string;
   readonly categoryId?: string;
   readonly search?: string;
-  readonly scope?: "assigned" | "all";
+  readonly scope?: "assigned" | "inbox" | "all";
   readonly assignedToUserId?: string;
+  readonly assignedOrUnassignedInboxUserId?: string;
 }
 
 export interface HandlerNoteItemDto {
@@ -74,6 +75,7 @@ export interface PersonalDashboardMetricsDto {
   readonly resolvedCount: number;
   readonly closedCount: number;
   readonly newAssignmentsCount: number;
+  readonly directIntakeCount?: number;
   readonly underInvestigationCount: number;
   readonly escalatedCount: number;
   readonly firstActiveComplaintId: string | null;
@@ -340,7 +342,9 @@ export class ListComplaintsUseCase {
     const scopedFilters: ComplaintListFilters =
       actor.role === "Faculty" && filters.scope === "assigned"
         ? { ...filters, assignedToUserId: actor.userId }
-        : filters;
+        : actor.role === "Faculty" && filters.scope === "inbox"
+          ? { ...filters, assignedOrUnassignedInboxUserId: actor.userId }
+          : filters;
     return this.complaintRepo.listScopedComplaints(scopedFilters, pagination);
   }
 }
@@ -425,7 +429,12 @@ export class TransitionComplaintStatusUseCase {
     assertFacultyAssignedHandler(
       actor.role,
       actor.userId,
-      loaded.raw.currentAssigneeId
+      loaded.raw.currentAssigneeId,
+      {
+        actorDepartmentId: actor.departmentId,
+        complaintDepartmentId: loaded.raw.departmentId,
+        sensitivityLevel: loaded.raw.sensitivityLevel,
+      }
     );
 
     const policies = await this.policyLookup.getAllowedWorkflowTransitions(
@@ -437,6 +446,9 @@ export class TransitionComplaintStatusUseCase {
       toStatus: input.toStatus,
       actorRole: actor.role,
       actorUserId: actor.userId,
+      actorDepartmentId: actor.departmentId,
+      complaintDepartmentId: loaded.raw.departmentId,
+      sensitivityLevel: loaded.raw.sensitivityLevel,
       currentAssigneeId: loaded.raw.currentAssigneeId,
       reason: input.reason,
       resolutionSummary: input.resolutionSummary,
@@ -504,7 +516,12 @@ export class SubmitClarificationUseCase {
     assertFacultyAssignedHandler(
       actor.role,
       actor.userId,
-      complaint.currentAssigneeId
+      complaint.currentAssigneeId,
+      {
+        actorDepartmentId: actor.departmentId,
+        complaintDepartmentId: complaint.departmentId,
+        sensitivityLevel: complaint.sensitivityLevel,
+      }
     );
     assertComplaintMutable(complaint.status);
 

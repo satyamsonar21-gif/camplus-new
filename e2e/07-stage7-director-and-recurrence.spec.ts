@@ -40,7 +40,7 @@ test.describe("[Stages 7 & 4D] Escalation -> Director Closure -> Analytics -> St
     await hodItPage
       .locator("#escalate-reason-input")
       .fill("Requires Director budget clearance for AV matrix hardware replacement.");
-    await hodItPage.getByRole("button", { name: /^Escalate Complaint$/i }).click();
+    await hodItPage.getByRole("button", { name: /^Escalate (Complaint|to Director)$/i }).click();
 
     const escPromise = hodItPage.waitForResponse(
       (r) =>
@@ -76,7 +76,7 @@ test.describe("[Stages 7 & 4D] Escalation -> Director Closure -> Analytics -> St
         r.url().includes(`/api/complaints/${complaintId}/resolve`) &&
         r.request().method() === "POST"
     );
-    await dirPage.getByRole("button", { name: /^Mark as Resolved$/i }).click();
+    await dirPage.getByRole("button", { name: /Mark as Resolved/i }).click();
     expect((await resPromise).status()).toBe(200);
     await expect(dirPage.locator("text=Complaint marked as Resolved.")).toBeVisible();
 

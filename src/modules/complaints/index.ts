@@ -29,6 +29,7 @@ export type {
   WorkflowTransitionPolicyRule,
   TransitionValidationInput,
   TransitionDecision,
+  FacultyScopeCheckOptions,
   RawAuditEventRecord,
   RedactedTimelineEventDto,
   RawClarificationRecord,
@@ -36,6 +37,8 @@ export type {
   RawComplaintDetailRecord,
   RedactedComplaintDetailDto,
   RedactedAttachmentMetaDto,
+  ReporterMetadataDto,
+  EscalationRecordDto,
 } from "./domain";
 export {
   SubmitComplaintUseCase,

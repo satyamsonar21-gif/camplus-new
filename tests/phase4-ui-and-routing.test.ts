@@ -441,6 +441,105 @@ describe("Phase 4 — Closed Complaint Immutability & Student Redaction in UI", 
     expect(facultyHtml).toContain("Mark as Resolved");
     expect(facultyHtml).toContain("Workflow Status Updated");
 
+    // Verify Action Taken on Resolved Student view + Reporter & Escalations on HOD/Director view
+    const resolvedStudentDto = redactComplaintDetailForRole(
+      {
+        ...makeRawComplaint("Resolved"),
+        resolutionSummary: "Replaced faulty lab projector cable.",
+        resolvedAt: "2026-12-01T09:00:00Z",
+        resolvedByRole: "Faculty",
+        reporter: {
+          fullName: "Satyam Student",
+          email: "satyam21@gmail.com",
+          institutionalCode: "STU-IT-2026",
+          departmentId: "11111111-1111-4111-8111-111111111111",
+        },
+        escalations: [
+          {
+            id: "esc-ui-1",
+            escalationLevel: 1,
+            triggerType: "manual",
+            targetRoleCode: "HOD",
+            targetDepartmentId: "11111111-1111-4111-8111-111111111111",
+            reason: "Needs department budget approval",
+            status: "open",
+            triggeredByName: "Krushna Patil",
+            triggeredByRole: "Faculty",
+            createdAt: "2026-12-01T08:00:00Z",
+          },
+        ],
+      },
+      "Student"
+    );
+    const resolvedStudentHtml = renderToStaticMarkup(
+      React.createElement(ComplaintDetailWorkspace, {
+        role: "Student",
+        backHref: "/student/complaints",
+        initialDetail: resolvedStudentDto,
+        taxonomy: SAMPLE_TAXONOMY,
+        allowedTransitions: [],
+      })
+    );
+    expect(resolvedStudentHtml).toContain("Action Taken on Your Complaint");
+    expect(resolvedStudentHtml).toContain("Replaced faulty lab projector cable.");
+    expect(resolvedStudentHtml).toContain("Resolved By: Faculty");
+    expect(resolvedStudentHtml).not.toContain("Needs department budget approval");
+    expect(resolvedStudentHtml).not.toContain("STU-IT-2026");
+
+    const directorEscalatedDto = redactComplaintDetailForRole(
+      {
+        ...makeRawComplaint("Escalated"),
+        reporter: {
+          fullName: "Satyam Student",
+          email: "satyam21@gmail.com",
+          institutionalCode: "STU-IT-2026",
+          departmentId: "11111111-1111-4111-8111-111111111111",
+        },
+        escalations: [
+          {
+            id: "esc-ui-1",
+            escalationLevel: 1,
+            triggerType: "manual",
+            targetRoleCode: "HOD",
+            targetDepartmentId: "11111111-1111-4111-8111-111111111111",
+            reason: "Needs department budget approval",
+            status: "open",
+            triggeredByName: "Krushna Patil",
+            triggeredByRole: "Faculty",
+            createdAt: "2026-12-01T08:00:00Z",
+          },
+          {
+            id: "esc-ui-2",
+            escalationLevel: 2,
+            triggerType: "manual",
+            targetRoleCode: "Director",
+            targetDepartmentId: null,
+            reason: "Needs institutional capital approval",
+            status: "open",
+            triggeredByName: "Soham",
+            triggeredByRole: "HOD",
+            createdAt: "2026-12-01T08:30:00Z",
+          },
+        ],
+      },
+      "Director"
+    );
+    const directorHtml = renderToStaticMarkup(
+      React.createElement(ComplaintDetailWorkspace, {
+        role: "Director",
+        backHref: "/director/complaints",
+        initialDetail: directorEscalatedDto,
+        taxonomy: SAMPLE_TAXONOMY,
+        allowedTransitions: sampleTransitions,
+      })
+    );
+    expect(directorHtml).toContain("Submitted By (Student Reporter)");
+    expect(directorHtml).toContain("STU-IT-2026");
+    expect(directorHtml).toContain("satyam21@gmail.com");
+    expect(directorHtml).toContain("Escalation History &amp; Reasons (2)");
+    expect(directorHtml).toContain("Needs department budget approval");
+    expect(directorHtml).toContain("Needs institutional capital approval");
+
     // Verify reusable ComplaintTimeline & ComplaintWorkflowBriefing rendering
     const timelineHtml = renderToStaticMarkup(
       React.createElement(MotionProvider, null,

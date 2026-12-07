@@ -141,18 +141,27 @@ function buildStateExplanation(
   if (props.status === "Submitted") {
     return {
       meaning:
-        "Complaint filed with a verified tracking reference and queued for departmental triage.",
+        "Complaint filed with a verified tracking reference and queued for departmental action.",
       responsible: isStudent
-        ? "Departmental Triage Authority"
-        : "Department HOD (Awaiting Assignment)",
+        ? "Department Faculty / HOD Review"
+        : props.role === "Faculty"
+          ? "Department Faculty Intake (Ready for Pickup)"
+          : "Department Faculty / HOD",
       nextStep: isStudent
-        ? "Department Head will review category, priority, and assign a responsible Faculty handler."
-        : isSupervisor
-          ? "Review details/evidence and assign a departmental Faculty handler or forward if cross-departmental."
-          : "Awaiting departmental assignment.",
-      actionRequired: isSupervisor,
-      actionHref: isSupervisor ? "#workflow-actions-panel" : undefined,
-      actionLabel: isSupervisor ? "Review & Assign Handler" : undefined,
+        ? "Department Faculty or HOD will review your complaint and post Action Taken or investigate further."
+        : props.role === "Faculty"
+          ? "Review student details and evidence, post Action Taken to resolve directly, start investigation, or escalate to HOD."
+          : isSupervisor
+            ? "Assign to a Faculty handler, resolve directly with Action Taken, or forward if cross-departmental."
+            : "Ready for departmental pickup.",
+      actionRequired: !isStudent,
+      actionHref: !isStudent ? "#workflow-actions-panel" : undefined,
+      actionLabel:
+        props.role === "Faculty"
+          ? "Start Review or Resolve"
+          : isSupervisor
+            ? "Review & Assign Handler"
+            : undefined,
       toneClass: "border-indigo-200 bg-indigo-50/60",
     };
   }

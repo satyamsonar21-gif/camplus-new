@@ -75,7 +75,12 @@ export class ManualEscalateComplaintUseCase {
     assertFacultyAssignedHandler(
       actor.role,
       actor.userId,
-      complaint.currentAssigneeId
+      complaint.currentAssigneeId,
+      {
+        actorDepartmentId: actor.departmentId,
+        complaintDepartmentId: complaint.departmentId,
+        sensitivityLevel: complaint.sensitivityLevel,
+      }
     );
     assertComplaintMutable(complaint.status);
 
@@ -95,7 +100,31 @@ export class ManualEscalateComplaintUseCase {
       allowFacultyEscalation,
     });
 
-    return this.escalationRepo.escalateComplaintAtomic(input);
+    if (actor.role === "Faculty" && input.targetRoleCode !== "HOD") {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "Faculty escalations must target the department HOD.",
+        403
+      );
+    }
+
+    if (actor.role === "HOD" && input.targetRoleCode !== "Director") {
+      throw new ApplicationError(
+        "FORBIDDEN",
+        "HOD escalations must target the Director.",
+        403
+      );
+    }
+
+    const normalizedTargetDepartmentId =
+      input.targetRoleCode === "HOD"
+        ? (input.targetDepartmentId ?? complaint.departmentId)
+        : null;
+
+    return this.escalationRepo.escalateComplaintAtomic({
+      ...input,
+      targetDepartmentId: normalizedTargetDepartmentId,
+    });
   }
 }
 

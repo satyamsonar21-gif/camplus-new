@@ -61,6 +61,39 @@ const DB_TRANSITION_POLICIES: readonly WorkflowTransitionPolicyRule[] = [
   },
   {
     fromStatus: "Submitted",
+    toStatus: "In progress",
+    allowedRole: "Faculty",
+    requiresReason: false,
+    requiresAssignee: false,
+    requiresTargetDepartment: false,
+    requiresResolutionSummary: false,
+    disputeWindowHours: null,
+    isActive: true,
+  },
+  {
+    fromStatus: "Submitted",
+    toStatus: "Resolved",
+    allowedRole: "Faculty",
+    requiresReason: false,
+    requiresAssignee: false,
+    requiresTargetDepartment: false,
+    requiresResolutionSummary: true,
+    disputeWindowHours: null,
+    isActive: true,
+  },
+  {
+    fromStatus: "Submitted",
+    toStatus: "Resolved",
+    allowedRole: "Director",
+    requiresReason: false,
+    requiresAssignee: false,
+    requiresTargetDepartment: false,
+    requiresResolutionSummary: true,
+    disputeWindowHours: null,
+    isActive: true,
+  },
+  {
+    fromStatus: "Submitted",
     toStatus: "Assigned",
     allowedRole: "HOD",
     requiresReason: true,
@@ -345,17 +378,44 @@ describe("Phase 2 — ComplaintStateMachine & Closed Immutability (TC-06)", () =
       })
     ).toThrow(/Closed complaints cannot be modified/);
 
-    // Submitted -> Resolved & Submitted -> Closed forbidden
-    expect(() =>
+    // Direct Submitted -> Resolved allowed for same-dept Faculty (unassigned standard) & Director
+    expect(
+      validateComplaintTransition({
+        fromStatus: "Submitted",
+        toStatus: "Resolved",
+        actorRole: "Faculty",
+        actorUserId: "fac-1",
+        actorDepartmentId: "dept-it",
+        complaintDepartmentId: "dept-it",
+        sensitivityLevel: "standard",
+        currentAssigneeId: null,
+        resolutionSummary: "Replaced faulty lab projector cable.",
+        nowIso,
+        policies: DB_TRANSITION_POLICIES,
+      }).allowed
+    ).toBe(true);
+
+    expect(
       validateComplaintTransition({
         fromStatus: "Submitted",
         toStatus: "Resolved",
         actorRole: "Director",
-        resolutionSummary: "skip",
+        resolutionSummary: "Director direct executive resolution.",
+        nowIso,
+        policies: DB_TRANSITION_POLICIES,
+      }).allowed
+    ).toBe(true);
+
+    // Submitted -> Closed & Assigned -> Closed strictly forbidden
+    expect(() =>
+      validateComplaintTransition({
+        fromStatus: "Submitted",
+        toStatus: "Closed",
+        actorRole: "Director",
         nowIso,
         policies: DB_TRANSITION_POLICIES,
       })
-    ).toThrow(/Cannot transition directly from Submitted to Resolved/);
+    ).toThrow(/Cannot transition directly from Submitted to Closed/);
 
     expect(() =>
       validateComplaintTransition({
@@ -389,7 +449,7 @@ describe("Phase 2 — ComplaintStateMachine & Closed Immutability (TC-06)", () =
       })
     ).toThrow(/Students cannot transition/);
 
-    // Defect #4: Role separation & unassigned Faculty throw FORBIDDEN (403) BEFORE Submitted->Resolved state check (409)
+    // Defect #4: Role separation & cross-dept / other-assigned Faculty throw FORBIDDEN (403) BEFORE state checks
     expect(() =>
       validateComplaintTransition({
         fromStatus: "Submitted",
@@ -407,8 +467,24 @@ describe("Phase 2 — ComplaintStateMachine & Closed Immutability (TC-06)", () =
         toStatus: "Resolved",
         actorRole: "Faculty",
         actorUserId: "fac-1",
+        actorDepartmentId: "dept-cse",
+        complaintDepartmentId: "dept-it",
+        sensitivityLevel: "standard",
         currentAssigneeId: null,
-        resolutionSummary: "Unassigned faculty resolve attempt",
+        resolutionSummary: "Wrong department faculty resolve attempt",
+        nowIso,
+        policies: DB_TRANSITION_POLICIES,
+      })
+    ).toThrowError(expect.objectContaining({ code: "FORBIDDEN" }));
+
+    expect(() =>
+      validateComplaintTransition({
+        fromStatus: "Submitted",
+        toStatus: "Resolved",
+        actorRole: "Faculty",
+        actorUserId: "fac-1",
+        currentAssigneeId: null,
+        resolutionSummary: "Unverified scope faculty resolve attempt",
         nowIso,
         policies: DB_TRANSITION_POLICIES,
       })
@@ -538,6 +614,56 @@ describe("Phase 2 — DTO & Notification Redaction (TC-08, FR-028, BR-020)", () 
         "Institutional Management"
       )
     ).toThrow(/restricted/);
+  });
+
+  it("exposes full reporter & escalation reasons to Faculty/HOD/Director while stripping escalations from Student", () => {
+    const richRaw = {
+      ...sampleRaw,
+      status: "Resolved" as const,
+      resolutionSummary: "Approved institutional replacement order.",
+      resolvedAt: "2026-11-29T10:00:00.000Z",
+      resolvedByRole: "Director" as const,
+      reporter: {
+        fullName: "Satyam Student",
+        email: "satyam21@gmail.com",
+        institutionalCode: "STU-2026-001",
+        departmentId: "dept-it",
+      },
+      escalations: [
+        {
+          id: "esc-1",
+          escalationLevel: 1,
+          triggerType: "manual" as const,
+          targetRoleCode: "HOD" as const,
+          targetDepartmentId: "dept-it",
+          reason: "SECRET_ESCALATION_REASON_L1: Needs department budget approval",
+          status: "open" as const,
+          triggeredByName: "Krushna Patil",
+          triggeredByRole: "Faculty" as const,
+          createdAt: "2026-11-29T08:00:00.000Z",
+        },
+      ],
+    };
+
+    const studentDto = redactComplaintDetailForRole(richRaw, "Student");
+    expect(studentDto.resolutionSummary).toBe(
+      "Approved institutional replacement order."
+    );
+    expect(studentDto.resolvedByRole).toBe("Director");
+    expect(studentDto.reporter).toBeUndefined();
+    expect(studentDto.escalations).toBeUndefined();
+    expect(JSON.stringify(studentDto)).not.toContain("SECRET_ESCALATION_REASON_L1");
+
+    for (const role of ["Faculty", "HOD", "Director"] as const) {
+      const handlerDto = redactComplaintDetailForRole(richRaw, role);
+      expect(handlerDto.reporter?.email).toBe("satyam21@gmail.com");
+      expect(handlerDto.reporter?.institutionalCode).toBe("STU-2026-001");
+      expect(handlerDto.escalations).toHaveLength(1);
+      expect(handlerDto.escalations?.[0]?.reason).toContain(
+        "Needs department budget approval"
+      );
+      expect(handlerDto.resolvedByRole).toBe("Director");
+    }
   });
 
   it("ensures RecipientRedactionPolicy strips internal notes and forbids signed URLs in notifications", () => {
@@ -863,6 +989,42 @@ describe("Phase 2 — Atomic SECURITY INVOKER RPC SQL Validation (libpg-query)",
     for (const name of rpcNames) {
       expect(sql).toContain(name);
       const fnSection = sql.slice(sql.indexOf(name), sql.indexOf(name) + 400);
+      expect(fnSection).toContain("SECURITY INVOKER");
+    }
+  });
+
+  it("parses 20261207001300_direct_faculty_workflow_and_reporter_access.sql cleanly and verifies SECURITY INVOKER + search_path", async () => {
+    const m001300Path = path.join(
+      WORKSPACE_ROOT,
+      "supabase",
+      "migrations",
+      "20261207001300_direct_faculty_workflow_and_reporter_access.sql"
+    );
+    const sql = fs.readFileSync(m001300Path, "utf8");
+    const parsed = await parse(sql);
+    expect(parsed.stmts?.length ?? 0).toBeGreaterThanOrEqual(10);
+
+    const blocks = sql
+      .split(/(?=CREATE OR REPLACE FUNCTION)/g)
+      .filter((b) => b.includes("LANGUAGE plpgsql"));
+    expect(blocks.length).toBeGreaterThanOrEqual(5);
+
+    for (const block of blocks) {
+      const endIdx = block.indexOf("$$;");
+      expect(endIdx).toBeGreaterThan(0);
+      const plParsed = await parsePlPgSQL(block.slice(0, endIdx + 3));
+      expect(plParsed).toBeDefined();
+      expect(block).toContain("SET search_path = ''");
+    }
+
+    for (const rpcName of [
+      "public.rpc_transition_complaint_status",
+      "public.rpc_escalate_complaint",
+    ]) {
+      const fnSection = sql.slice(
+        sql.indexOf(rpcName),
+        sql.indexOf(rpcName) + 400
+      );
       expect(fnSection).toContain("SECURITY INVOKER");
     }
   });

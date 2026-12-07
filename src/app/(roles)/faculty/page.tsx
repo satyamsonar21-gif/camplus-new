@@ -78,8 +78,8 @@ export default async function FacultyDashboardPage() {
               Faculty Investigation Dashboard
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Process assigned departmental complaints, record investigation notes,
-              and coordinate clarifications.
+              Review direct departmental submissions and assigned complaints,
+              post Action Taken resolutions, or escalate to HOD.
             </p>
           </div>
           <Link
@@ -97,8 +97,9 @@ export default async function FacultyDashboardPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <KpiCard
             staggerIndex={0}
-            label="New Assignments"
-            value={metrics.newAssignmentsCount}
+            label="Intake & Assigned"
+            value={metrics.newAssignmentsCount + (metrics.directIntakeCount ?? 0)}
+            subtitle={`${metrics.directIntakeCount ?? 0} direct in department`}
             tone="accent"
             roleAccent="Faculty"
             icon={<UserPlusIcon className="h-4 w-4" />}
@@ -131,10 +132,10 @@ export default async function FacultyDashboardPage() {
         <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
           <div>
             <h2 className="font-display text-base font-bold text-slate-900">
-              My Assigned Complaints
+              Department Intake &amp; Assigned Complaints
             </h2>
             <p className="text-xs text-slate-500">
-              Cases assigned directly to you sorted by latest activity
+              Direct departmental submissions and cases assigned to you
             </p>
           </div>
           <Link
@@ -149,10 +150,10 @@ export default async function FacultyDashboardPage() {
         {metrics.recentComplaints.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
             <p className="text-sm font-semibold text-slate-800">
-              No complaints currently assigned to you
+              No active complaints in your intake or assigned queue
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Cases assigned by your HOD or Director will appear here automatically.
+              New student grievances in your department and HOD assignments appear here.
             </p>
             <Link
               href="/faculty/complaints?scope=all"

@@ -108,11 +108,17 @@ export function NotificationsInboxView({
               }`}
             >
               {item.eventType}
+              {item.payload.trackingRef ? ` · ${item.payload.trackingRef}` : ""}
             </p>
+            {item.payload.summary ? (
+              <p className="mt-0.5 text-xs text-slate-600">
+                {item.payload.summary}
+              </p>
+            ) : null}
             {item.complaintId && complaintDetailBasePath ? (
               <Link
                 href={`${complaintDetailBasePath}/${item.complaintId}`}
-                className="text-xs font-medium text-indigo-800 hover:underline"
+                className="mt-1 inline-block text-xs font-medium text-indigo-800 hover:underline"
               >
                 Open complaint &rarr;
               </Link>
@@ -209,6 +215,9 @@ export function NotificationsInboxView({
             <p className="text-xs text-slate-500">
               {formatUtcToLocal(item.createdAt)}
             </p>
+            {item.payload.summary ? (
+              <p className="text-xs text-slate-700">{item.payload.summary}</p>
+            ) : null}
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
               {item.complaintId ? (
                 <Link

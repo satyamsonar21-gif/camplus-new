@@ -35,6 +35,12 @@ export interface TransitionValidationInput {
   readonly toStatus: ComplaintStatus;
   readonly actorRole: CampusRole;
   readonly actorUserId?: string | null;
+  readonly actorDepartmentId?: string | null;
+  readonly complaintDepartmentId?: string;
+  readonly sensitivityLevel?:
+    | "standard"
+    | "sensitive"
+    | "restricted_confidential";
   readonly currentAssigneeId?: string | null;
   readonly reason?: string | null;
   readonly targetAssigneeId?: string | null;
@@ -108,21 +114,45 @@ const STUDENT_FORBIDDEN_TARGETS: ReadonlySet<ComplaintStatus> = new Set([
   "Resolved",
 ]);
 
+export interface FacultyScopeCheckOptions {
+  readonly actorDepartmentId?: string | null;
+  readonly complaintDepartmentId?: string;
+  readonly sensitivityLevel?:
+    | "standard"
+    | "sensitive"
+    | "restricted_confidential";
+}
+
 export function assertFacultyAssignedHandler(
   actorRole: CampusRole,
   actorUserId: string | null | undefined,
-  currentAssigneeId: string | null | undefined
+  currentAssigneeId: string | null | undefined,
+  options?: FacultyScopeCheckOptions
 ): void {
-  if (
-    actorRole === "Faculty" &&
-    actorUserId &&
-    currentAssigneeId !== actorUserId
-  ) {
+  if (actorRole !== "Faculty" || !actorUserId) {
+    return;
+  }
+  if (currentAssigneeId === actorUserId) {
+    return;
+  }
+  if (currentAssigneeId !== null && currentAssigneeId !== undefined) {
     throw new DomainError(
       "FORBIDDEN",
-      "Faculty handlers may only modify complaints directly assigned to them."
+      "Faculty handlers may only modify complaints directly assigned to them or unassigned standard department cases."
     );
   }
+  if (
+    options?.actorDepartmentId &&
+    options?.complaintDepartmentId &&
+    options.actorDepartmentId === options.complaintDepartmentId &&
+    options.sensitivityLevel === "standard"
+  ) {
+    return;
+  }
+  throw new DomainError(
+    "FORBIDDEN",
+    "Faculty handlers may only modify complaints directly assigned to them or unassigned standard department cases."
+  );
 }
 
 export function assertHodDepartmentWriteOwnership(
@@ -155,7 +185,14 @@ export function validateComplaintTransition(
   assertFacultyAssignedHandler(
     input.actorRole,
     input.actorUserId,
-    input.currentAssigneeId
+    input.currentAssigneeId,
+    input.complaintDepartmentId
+      ? {
+          actorDepartmentId: input.actorDepartmentId,
+          complaintDepartmentId: input.complaintDepartmentId,
+          sensitivityLevel: input.sensitivityLevel,
+        }
+      : undefined
   );
 
   if (
@@ -172,10 +209,10 @@ export function validateComplaintTransition(
     );
   }
 
-  // Invariant 3: Cannot jump straight from Submitted to Resolved or Closed
+  // Invariant 3: Cannot jump straight from Submitted to Closed
   if (
     input.fromStatus === "Submitted" &&
-    (input.toStatus === "Resolved" || input.toStatus === "Closed")
+    input.toStatus === "Closed"
   ) {
     throw new DomainError(
       "INVALID_STATE_TRANSITION",
@@ -339,6 +376,26 @@ export interface RedactedAttachmentMetaDto {
   readonly verifiedAt: string | null;
 }
 
+export interface ReporterMetadataDto {
+  readonly fullName: string;
+  readonly email: string;
+  readonly institutionalCode: string | null;
+  readonly departmentId: string | null;
+}
+
+export interface EscalationRecordDto {
+  readonly id: string;
+  readonly escalationLevel: number;
+  readonly triggerType: "automated_sla" | "manual";
+  readonly targetRoleCode: "HOD" | "Director";
+  readonly targetDepartmentId: string | null;
+  readonly reason: string;
+  readonly status: "open" | "acknowledged" | "resolved";
+  readonly triggeredByName: string | null;
+  readonly triggeredByRole: CampusRole | null;
+  readonly createdAt: string;
+}
+
 export interface RawComplaintDetailRecord {
   readonly id: string;
   readonly trackingRef: string;
@@ -357,6 +414,9 @@ export interface RawComplaintDetailRecord {
   readonly escalationLevel: number;
   readonly resolutionSummary: string | null;
   readonly resolvedAt: string | null;
+  readonly resolvedByRole?: CampusRole | null;
+  readonly reporter?: ReporterMetadataDto | null;
+  readonly escalations?: readonly EscalationRecordDto[];
   readonly closedAt: string | null;
   readonly version: number;
   readonly createdAt: string;
@@ -378,6 +438,9 @@ export interface RedactedComplaintDetailDto {
   readonly recurrenceOfComplaintId: string | null;
   readonly resolutionSummary: string | null;
   readonly resolvedAt: string | null;
+  readonly resolvedByRole?: CampusRole | null;
+  readonly reporter?: ReporterMetadataDto | null;
+  readonly escalations?: readonly EscalationRecordDto[];
   readonly closedAt: string | null;
   readonly version: number;
   readonly createdAt: string;
@@ -478,6 +541,23 @@ export function redactComplaintDetailForRole(
     );
   }
 
+  const resolvedEvent = [...raw.auditHistory]
+    .reverse()
+    .find(
+      (evt) =>
+        evt.actionType === "COMPLAINT_RESOLVED" || evt.toStatus === "Resolved"
+    );
+  const derivedResolvedRole: CampusRole | null =
+    resolvedEvent &&
+    (resolvedEvent.actorRoleSnapshot === "Faculty" ||
+      resolvedEvent.actorRoleSnapshot === "HOD" ||
+      resolvedEvent.actorRoleSnapshot === "Director")
+      ? (resolvedEvent.actorRoleSnapshot as CampusRole)
+      : null;
+  const resolvedByRole =
+    raw.resolvedByRole ??
+    (raw.resolvedAt || raw.resolutionSummary ? derivedResolvedRole : null);
+
   const base: RedactedComplaintDetailDto = {
     id: raw.id,
     trackingRef: raw.trackingRef,
@@ -490,6 +570,7 @@ export function redactComplaintDetailForRole(
     recurrenceOfComplaintId: raw.recurrenceOfComplaintId,
     resolutionSummary: raw.resolutionSummary,
     resolvedAt: raw.resolvedAt,
+    ...(resolvedByRole ? { resolvedByRole } : {}),
     closedAt: raw.closedAt,
     version: raw.version,
     createdAt: raw.createdAt,
@@ -507,6 +588,12 @@ export function redactComplaintDetailForRole(
 
   return {
     ...base,
+    ...(viewerRole !== "Institutional Management"
+      ? {
+          reporter: raw.reporter ?? null,
+          escalations: raw.escalations ?? [],
+        }
+      : {}),
     escalationLevel: raw.escalationLevel,
     slaDueAt: raw.slaDueAt,
     currentAssigneeId: raw.currentAssigneeId,

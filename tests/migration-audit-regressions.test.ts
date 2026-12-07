@@ -43,10 +43,10 @@ afterEach(() => {
 });
 
 describe("Migration Audit Remediations — SQL AST & Security Invariants", () => {
-  it("parses all 12 migrations with libpg-query and contains zero destructive table/schema drops", async () => {
+  it("parses all 13 migrations with libpg-query and contains zero destructive table/schema drops", async () => {
     const dir = path.join(ROOT, "supabase", "migrations");
     const files = fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-    expect(files).toHaveLength(12);
+    expect(files).toHaveLength(13);
 
     for (const file of files) {
       const sql = readMigration(file);

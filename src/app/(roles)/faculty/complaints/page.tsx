@@ -17,7 +17,12 @@ export default async function FacultyComplaintsPage({
 }) {
   const { actor, container } = await requireRoleAccess("Faculty");
   const sp = await searchParams;
-  const scope: "assigned" | "all" = sp.scope === "all" ? "all" : "assigned";
+  const scope: "assigned" | "inbox" | "all" =
+    sp.scope === "all"
+      ? "all"
+      : sp.scope === "assigned"
+        ? "assigned"
+        : "inbox";
   const validStatus = (COMPLAINT_STATUSES as readonly string[]).includes(
     sp.status ?? ""
   )
@@ -43,12 +48,16 @@ export default async function FacultyComplaintsPage({
       heading={
         scope === "all"
           ? "All Department Complaints"
-          : "My Assigned Complaints"
+          : scope === "assigned"
+            ? "My Assigned Complaints"
+            : "Department Intake & Assigned Queue"
       }
       description={
         scope === "all"
-          ? "Read-scoped standard complaints visible within your department under Row-Level Security."
-          : "Manage complaints assigned directly to you, log investigation notes, request clarifications, or resolve cases."
+          ? "All standard complaints visible within your department under Row-Level Security."
+          : scope === "assigned"
+            ? "Manage complaints directly assigned to you."
+            : "View unassigned department submissions ready for immediate pickup, resolution, or escalation alongside cases assigned to you."
       }
       detailBasePath="/faculty/complaints"
       initialData={initialData}
@@ -56,15 +65,16 @@ export default async function FacultyComplaintsPage({
       showDepartmentFilter={false}
       defaultScope={scope}
       quickPresets={[
+        { label: "Intake & Assigned", status: "", scope: "inbox" },
+        { label: "New Submissions", status: "Submitted", scope: "inbox" },
         { label: "Assigned to Me", status: "", scope: "assigned" },
-        { label: "New Assignments", status: "Assigned", scope: "assigned" },
-        { label: "Under Investigation", status: "In progress", scope: "assigned" },
+        { label: "Under Investigation", status: "In progress", scope: "inbox" },
         {
           label: "Awaiting Response",
           status: "Awaiting information",
           scope: "assigned",
         },
-        { label: "Resolved", status: "Resolved", scope: "assigned" },
+        { label: "Resolved", status: "Resolved", scope: "inbox" },
         { label: "All Department", status: "", scope: "all" },
       ]}
       emptyTitle="No complaints found in this view"

@@ -18,7 +18,7 @@ const listQuerySchema = z.object({
   departmentId: z.string().uuid().optional(),
   categoryId: z.string().uuid().optional(),
   search: z.string().trim().max(120).optional(),
-  scope: z.enum(["assigned", "all"]).optional(),
+  scope: z.enum(["assigned", "inbox", "all"]).optional(),
 });
 
 export async function GET(request: NextRequest): Promise<NextResponse> {

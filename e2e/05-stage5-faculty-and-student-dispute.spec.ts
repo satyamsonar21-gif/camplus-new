@@ -161,7 +161,7 @@ test.describe("[Stages 4, 5 & 6A] HOD Triage Assign, Faculty Investigation, Clar
         r.url().includes(`/api/complaints/${complaintId}/resolve`) &&
         r.request().method() === "POST"
     );
-    await facPage.getByRole("button", { name: /^Mark as Resolved$/i }).click();
+    await facPage.getByRole("button", { name: /Mark as Resolved/i }).click();
     const resolveResp = await resolvePromise;
     expect(resolveResp.status()).toBe(200);
     await expect(facPage.locator("text=Complaint marked as Resolved.")).toBeVisible();

@@ -593,6 +593,61 @@ export function ComplaintDetailWorkspace({
           />
         </div>
 
+        {(detail.status === "Resolved" ||
+          detail.status === "Closed" ||
+          detail.resolutionSummary) ? (
+          <div
+            data-testid="action-taken-card"
+            className="mt-5 rounded-2xl border-2 border-emerald-300 bg-emerald-50/85 p-5 shadow-2xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white">
+                  <CheckIcon className="h-3.5 w-3.5" />
+                </span>
+                <h2 className="font-display text-base font-bold text-emerald-950">
+                  {isStudent
+                    ? "Action Taken on Your Complaint"
+                    : "Action Taken / Resolution Summary"}
+                </h2>
+                {detail.resolvedByRole ? (
+                  <span className="rounded-full border border-emerald-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
+                    Resolved By: {detail.resolvedByRole}
+                  </span>
+                ) : null}
+              </div>
+              {detail.resolvedAt ? (
+                <span className="text-xs font-medium text-emerald-900">
+                  Resolved {formatUtcToLocal(detail.resolvedAt)}
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-2.5 whitespace-pre-wrap text-sm font-medium leading-relaxed text-emerald-950">
+              {detail.resolutionSummary ??
+                "Resolution has been recorded on this complaint."}
+            </p>
+            {isStudent && detail.status === "Resolved" && disputeWindowState ? (
+              <div
+                className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                  disputeWindowState.expired
+                    ? "border-slate-300 bg-white text-slate-700"
+                    : "border-emerald-300 bg-white text-emerald-950"
+                }`}
+              >
+                <span>{disputeWindowState.label}</span>
+                {!disputeWindowState.expired && standardTransitions.length > 0 ? (
+                  <a
+                    href="#workflow-actions-panel"
+                    className="font-semibold text-indigo-800 hover:underline"
+                  >
+                    Accept or Dispute &rarr;
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="mt-5">
           <ComplaintWorkflowBriefing
             role={role}
@@ -694,6 +749,47 @@ export function ComplaintDetailWorkspace({
           ) : null}
         </dl>
 
+        {!isStudent && role !== "Institutional Management" && detail.reporter ? (
+          <div
+            data-testid="reporter-details-card"
+            className="mt-5 rounded-xl border border-blue-200 bg-blue-50/55 p-4"
+          >
+            <h2 className="text-xs font-bold uppercase tracking-wider text-blue-950">
+              Submitted By (Student Reporter)
+            </h2>
+            <dl className="mt-2.5 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <dt className="font-semibold text-slate-500">Student Name</dt>
+                <dd className="mt-0.5 text-sm font-semibold text-slate-900">
+                  {detail.reporter.fullName}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-slate-500">Institutional ID</dt>
+                <dd className="mt-0.5 font-mono text-sm text-slate-900">
+                  {detail.reporter.institutionalCode ?? "Not provided"}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-slate-500">Email</dt>
+                <dd className="mt-0.5 break-all text-sm text-slate-800">
+                  {detail.reporter.email}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-slate-500">Student Department</dt>
+                <dd className="mt-0.5 text-sm text-slate-800">
+                  {detail.reporter.departmentId
+                    ? (deptMap.get(detail.reporter.departmentId) ??
+                      deptMap.get(detail.departmentId) ??
+                      "Department")
+                    : (deptMap.get(detail.departmentId) ?? "Department")}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        ) : null}
+
         <div className="mt-5 border-t border-slate-100 pt-4">
           <h2 className="text-sm font-semibold text-slate-900">Description</h2>
           <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
@@ -701,32 +797,45 @@ export function ComplaintDetailWorkspace({
           </p>
         </div>
 
-        {detail.resolutionSummary ? (
-          <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-emerald-950">
-                Resolution Summary
-              </h2>
-              {detail.resolvedAt ? (
-                <span className="text-xs text-emerald-800">
-                  Resolved {formatUtcToLocal(detail.resolvedAt)}
-                </span>
-              ) : null}
-            </div>
-            <p className="mt-1.5 whitespace-pre-wrap text-sm text-emerald-950">
-              {detail.resolutionSummary}
-            </p>
-            {isStudent && detail.status === "Resolved" && disputeWindowState ? (
-              <div
-                className={`mt-3 rounded-lg border px-3 py-2 text-xs font-medium ${
-                  disputeWindowState.expired
-                    ? "border-slate-300 bg-white text-slate-700"
-                    : "border-emerald-300 bg-white text-emerald-950"
-                }`}
-              >
-                {disputeWindowState.label}
-              </div>
-            ) : null}
+        {!isStudent && detail.escalations && detail.escalations.length > 0 ? (
+          <div
+            data-testid="escalation-reasons-card"
+            className="mt-5 rounded-xl border border-rose-200 bg-rose-50/60 p-4"
+          >
+            <h2 className="text-sm font-bold text-rose-950">
+              Escalation History &amp; Reasons ({detail.escalations.length})
+            </h2>
+            <ul className="mt-2.5 space-y-2.5">
+              {detail.escalations.map((esc) => (
+                <li
+                  key={esc.id}
+                  className="rounded-lg border border-rose-200 bg-white px-3.5 py-2.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-rose-100 px-2 py-0.5 font-bold text-rose-900">
+                        Level {esc.escalationLevel} &rarr; {esc.targetRoleCode}
+                      </span>
+                      <span className="font-semibold text-slate-800">
+                        Escalated by{" "}
+                        {esc.triggeredByName ??
+                          esc.triggeredByRole ??
+                          "Handler"}
+                        {esc.triggeredByRole
+                          ? ` (${esc.triggeredByRole})`
+                          : ""}
+                      </span>
+                    </div>
+                    <span className="text-slate-500">
+                      {formatUtcToLocal(esc.createdAt)}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 whitespace-pre-wrap text-sm font-medium text-slate-900">
+                    {esc.reason}
+                  </p>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
       </section>
@@ -1053,14 +1162,14 @@ export function ComplaintDetailWorkspace({
               {isHandler && resolvePolicy ? (
                 <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 transition-colors hover:border-emerald-300">
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Resolve Complaint
+                    Resolve Complaint &amp; Post Action Taken
                   </h3>
                   <div>
                     <label
                       htmlFor="resolution-summary-input"
                       className="block text-xs font-medium text-slate-700"
                     >
-                      Public Resolution Summary (visible to complainant)
+                      Action Taken / Resolution Details (visible to complainant)
                     </label>
                     <textarea
                       id="resolution-summary-input"
@@ -1068,7 +1177,7 @@ export function ComplaintDetailWorkspace({
                       value={resolutionSummary}
                       onChange={(e) => setResolutionSummary(e.target.value)}
                       disabled={busy}
-                      placeholder="Summarize findings and actions taken..."
+                      placeholder="Describe actions taken and verification outcome..."
                       className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                     />
                   </div>
@@ -1094,7 +1203,7 @@ export function ComplaintDetailWorkspace({
                     onClick={() => void handleDirectTransition(resolvePolicy)}
                     className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                   >
-                    Mark as Resolved
+                    Post Action &amp; Mark as Resolved
                   </button>
                 </div>
               ) : null}
@@ -1343,8 +1452,15 @@ export function ComplaintDetailWorkspace({
               {canEscalate ? (
                 <div className="space-y-3 rounded-lg border border-rose-200 bg-rose-50/40 p-4">
                   <h3 className="text-sm font-semibold text-slate-900">
-                    Manual Escalation
+                    {role === "Faculty"
+                      ? "Escalate to HOD"
+                      : "Escalate to Director"}
                   </h3>
+                  <p className="text-xs text-slate-600">
+                    {role === "Faculty"
+                      ? "Elevate this case to the Department Head (HOD) when supervisory approval or resources are required."
+                      : "Elevate this case to the Director for executive institutional approval and final resolution."}
+                  </p>
                   <div className="space-y-3">
                     <div>
                       <label
@@ -1365,8 +1481,9 @@ export function ComplaintDetailWorkspace({
                       >
                         {role === "Faculty" ? (
                           <option value="HOD">HOD</option>
-                        ) : null}
-                        <option value="Director">Director</option>
+                        ) : (
+                          <option value="Director">Director</option>
+                        )}
                       </select>
                     </div>
                     <div>
@@ -1374,14 +1491,18 @@ export function ComplaintDetailWorkspace({
                         htmlFor="escalate-reason-input"
                         className="block text-xs font-medium text-slate-700"
                       >
-                        Escalation Reason
+                        Escalation Reason (Required)
                       </label>
                       <input
                         id="escalate-reason-input"
                         type="text"
                         value={escalateReason}
                         onChange={(e) => setEscalateReason(e.target.value)}
-                        placeholder="Reason for manual escalation..."
+                        placeholder={
+                          role === "Faculty"
+                            ? "Why does this need HOD intervention?"
+                            : "Why does this need Director approval?"
+                        }
                         className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
                       />
                     </div>
@@ -1392,7 +1513,9 @@ export function ComplaintDetailWorkspace({
                     onClick={() => setShowEscalateConfirm(true)}
                     className="rounded-lg bg-rose-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
                   >
-                    Escalate Complaint
+                    {role === "Faculty"
+                      ? "Escalate to HOD"
+                      : "Escalate to Director"}
                   </button>
                 </div>
               ) : null}

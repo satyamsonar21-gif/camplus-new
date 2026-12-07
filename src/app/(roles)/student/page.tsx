@@ -273,7 +273,13 @@ async function StudentRecentNotificationsCard({
                     }`}
                   >
                     {n.eventType.replace(/_/g, " ")}
+                    {n.payload.trackingRef ? ` · ${n.payload.trackingRef}` : ""}
                   </p>
+                  {n.payload.summary ? (
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-600">
+                      {n.payload.summary}
+                    </p>
+                  ) : null}
                   <p className="mt-0.5 text-[11px] text-slate-500">
                     {formatUtcToLocal(n.createdAt)}
                   </p>

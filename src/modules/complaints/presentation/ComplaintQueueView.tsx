@@ -20,7 +20,7 @@ export interface QueueQuickPreset {
   readonly label: string;
   readonly status?: ComplaintStatus | "";
   readonly priority?: string;
-  readonly scope?: "assigned" | "all";
+  readonly scope?: "assigned" | "inbox" | "all";
 }
 
 const DEFAULT_QUICK_PRESETS: readonly QueueQuickPreset[] = [
@@ -39,7 +39,7 @@ export interface ComplaintQueueViewProps {
   readonly initialData: PaginatedResult<ComplaintSummaryDto>;
   readonly taxonomy: ComplaintTaxonomyView;
   readonly showDepartmentFilter?: boolean;
-  readonly defaultScope?: "assigned" | "all";
+  readonly defaultScope?: "assigned" | "inbox" | "all";
   readonly quickPresets?: readonly QueueQuickPreset[];
   readonly primaryAction?: {
     readonly href: string;
@@ -75,9 +75,9 @@ export function ComplaintQueueView({
   const [priority, setPriority] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
-  const [scopeFilter, setScopeFilter] = useState<"assigned" | "all" | undefined>(
-    defaultScope
-  );
+  const [scopeFilter, setScopeFilter] = useState<
+    "assigned" | "inbox" | "all" | undefined
+  >(defaultScope);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -98,7 +98,7 @@ export function ComplaintQueueView({
       priority: string;
       departmentId: string;
       categoryId: string;
-      scope?: "assigned" | "all";
+      scope?: "assigned" | "inbox" | "all";
     }) => {
       if (typeof window === "undefined") return;
       const params = new URLSearchParams();
@@ -107,7 +107,9 @@ export function ComplaintQueueView({
       if (next.priority) params.set("priority", next.priority);
       if (next.departmentId) params.set("departmentId", next.departmentId);
       if (next.categoryId) params.set("categoryId", next.categoryId);
-      if (next.scope === "all") params.set("scope", "all");
+      if (next.scope && next.scope !== defaultScope) {
+        params.set("scope", next.scope);
+      }
       if (next.page > 1) params.set("page", String(next.page));
       const qs = params.toString();
       const targetUrl = qs
@@ -115,7 +117,7 @@ export function ComplaintQueueView({
         : window.location.pathname;
       window.history.replaceState(null, "", targetUrl);
     },
-    []
+    [defaultScope]
   );
 
   const fetchComplaints = useCallback(
@@ -127,7 +129,7 @@ export function ComplaintQueueView({
         priority?: string;
         departmentId?: string;
         categoryId?: string;
-        scope?: "assigned" | "all";
+        scope?: "assigned" | "inbox" | "all";
       },
       options?: { readonly skipUrlSync?: boolean }
     ) => {
@@ -207,8 +209,10 @@ export function ComplaintQueueView({
     const urlDept = sp.get("departmentId") ?? "";
     const urlCat = sp.get("categoryId") ?? "";
     const urlScopeRaw = sp.get("scope");
-    const urlScope: "assigned" | "all" | undefined =
-      urlScopeRaw === "all" || urlScopeRaw === "assigned"
+    const urlScope: "assigned" | "inbox" | "all" | undefined =
+      urlScopeRaw === "all" ||
+      urlScopeRaw === "assigned" ||
+      urlScopeRaw === "inbox"
         ? urlScopeRaw
         : defaultScope;
     const rawPage = Number(sp.get("page") ?? "1");
@@ -220,7 +224,7 @@ export function ComplaintQueueView({
       urlPriority ||
       urlDept ||
       urlCat ||
-      (urlScopeRaw === "all" && defaultScope === "assigned") ||
+      (urlScopeRaw !== null && urlScopeRaw !== defaultScope) ||
       urlPage > 1
     ) {
       const timer = window.setTimeout(() => {
