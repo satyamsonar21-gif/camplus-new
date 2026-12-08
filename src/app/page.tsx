@@ -8,14 +8,11 @@ import { hasSupabaseAuthSessionCookie } from "./_lib/session-cookie";
 import {
   ArrowRightIcon,
   AwardIcon,
-  BarChartIcon,
-  BuildingIcon,
   EditorialHeroHeadline,
-  GraduationCapIcon,
   HelpCircleIcon,
   HeroResolutionSparkline,
   LandingHowItWorksSection,
-  LockIcon,
+  LandingRoleFeatureGrid,
   MailIcon,
   PublicLandingMobileNav,
   ShieldCheckIcon,
@@ -95,17 +92,6 @@ const ROLE_FEATURES = [
     icon: "security" as const,
   },
 ];
-
-function FeatureCardIcon({
-  kind,
-}: {
-  kind: "portal" | "hod" | "leadership" | "security";
-}) {
-  if (kind === "portal") return <GraduationCapIcon className="h-5 w-5" />;
-  if (kind === "hod") return <BuildingIcon className="h-5 w-5" />;
-  if (kind === "leadership") return <BarChartIcon className="h-5 w-5" />;
-  return <LockIcon className="h-5 w-5" />;
-}
 
 export default async function HomePage() {
   let redirectTarget: string | null = null;
@@ -376,35 +362,7 @@ export default async function HomePage() {
               </span>
             </div>
 
-            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {ROLE_FEATURES.map((card) => (
-                <div
-                  key={card.title}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
-                >
-                  <div>
-                    <span
-                      className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border ${card.badgeClass}`}
-                    >
-                      <FeatureCardIcon kind={card.icon} />
-                    </span>
-                    <h3 className="mt-5 text-base font-bold text-[#0f2d5c]">
-                      {card.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                      {card.description}
-                    </p>
-                  </div>
-                  <Link
-                    href={card.href}
-                    className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-[#165b59] transition-colors hover:text-[#0f2d5c]"
-                  >
-                    <span>{card.cta}</span>
-                    <ArrowRightIcon className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              ))}
-            </div>
+            <LandingRoleFeatureGrid cards={ROLE_FEATURES} />
           </div>
         </section>
       </main>

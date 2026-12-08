@@ -174,7 +174,9 @@ export {
   HeroDashboardPreview,
   LandingFeatureCard,
   LandingHowItWorksSection,
+  LandingRoleFeatureGrid,
   LandingWorkspaceCard,
   LandingSecurityCard,
   type HowItWorksStepItem,
+  type RoleFeatureCardItem,
 } from "./components/LandingMotion";

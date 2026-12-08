@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   AnimatePresence,
@@ -13,10 +14,14 @@ import type { CampusRole } from "@/shared/domain";
 import { CRISP_SPRING, DURATIONS, EDITORIAL_EASE } from "../motion/tokens";
 import { getRoleTheme } from "../theme/role-theme";
 import {
+  ArrowRightIcon,
+  BarChartIcon,
+  BuildingIcon,
   CheckCircleIcon,
   CheckIcon,
   FileTextIcon,
   FolderCheckIcon,
+  GraduationCapIcon,
   LockIcon,
   SearchIcon,
   ShieldCheckIcon,
@@ -744,6 +749,80 @@ export function LandingHowItWorksSection({
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+export interface RoleFeatureCardItem {
+  readonly title: string;
+  readonly description: string;
+  readonly badgeClass: string;
+  readonly href: string;
+  readonly cta: string;
+  readonly icon: "portal" | "hod" | "leadership" | "security";
+}
+
+function RoleFeatureCardIcon({
+  kind,
+}: {
+  readonly kind: RoleFeatureCardItem["icon"];
+}) {
+  if (kind === "portal") return <GraduationCapIcon className="h-5 w-5" />;
+  if (kind === "hod") return <BuildingIcon className="h-5 w-5" />;
+  if (kind === "leadership") return <BarChartIcon className="h-5 w-5" />;
+  return <LockIcon className="h-5 w-5" />;
+}
+
+export function LandingRoleFeatureGrid({
+  cards,
+}: {
+  readonly cards: readonly RoleFeatureCardItem[];
+}) {
+  const prefersReducedMotion = useReducedMotion();
+
+  return (
+    <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      {cards.map((card, index) => (
+        <motion.div
+          key={card.title}
+          initial={{ opacity: 0.9, scale: 0.992 }}
+          whileInView={{ opacity: 1, scale: 1 }}
+          animate={prefersReducedMotion ? { opacity: 1, scale: 1 } : undefined}
+          viewport={{ once: true, amount: 0.15 }}
+          whileHover={prefersReducedMotion ? undefined : { y: -2 }}
+          transition={
+            prefersReducedMotion
+              ? { duration: 0 }
+              : {
+                  duration: DURATIONS.ui,
+                  ease: EDITORIAL_EASE,
+                  delay: Math.min(index, 3) * 0.04,
+                }
+          }
+          className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
+        >
+          <div>
+            <span
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border ${card.badgeClass}`}
+            >
+              <RoleFeatureCardIcon kind={card.icon} />
+            </span>
+            <h3 className="mt-5 text-base font-bold text-[#0f2d5c]">
+              {card.title}
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              {card.description}
+            </p>
+          </div>
+          <Link
+            href={card.href}
+            className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-[#165b59] transition-colors hover:text-[#0f2d5c]"
+          >
+            <span>{card.cta}</span>
+            <ArrowRightIcon className="h-3.5 w-3.5" />
+          </Link>
+        </motion.div>
+      ))}
     </div>
   );
 }
