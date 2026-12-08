@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { CSSProperties } from "react";
 import { ApplicationError } from "@/shared/application";
 import { isProductionEnvironment } from "@/shared/config/env";
 import { DomainError } from "@/shared/domain";
@@ -242,7 +243,8 @@ export default async function HomePage() {
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#165b59] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-slate-950/30 transition-all hover:bg-[#114a48] focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                  style={{ "--cp-vt-name": "cp-login-entry" } as CSSProperties}
+                  className="cp-vt-always inline-flex items-center gap-2 rounded-xl bg-[#165b59] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-slate-950/30 transition-all hover:bg-[#114a48] focus:outline-none focus:ring-2 focus:ring-emerald-300"
                 >
                   <span>Submit a Complaint</span>
                   <ArrowRightIcon className="h-4 w-4" />

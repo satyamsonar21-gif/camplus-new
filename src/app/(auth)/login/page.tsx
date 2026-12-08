@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { CSSProperties } from "react";
 import { ApplicationError } from "@/shared/application";
 import { isProductionEnvironment } from "@/shared/config/env";
 import { CAMPUS_ROLES, DomainError, type CampusRole } from "@/shared/domain";
@@ -173,7 +174,10 @@ export default async function LoginPage({
 
           {/* Right Column: Floating Frosted Glass Sign-In Card */}
           <div className="flex flex-col items-center lg:col-span-6 lg:items-end">
-            <div className="w-full max-w-[29rem] rounded-2xl border border-white/50 bg-white/80 p-6 shadow-2xl shadow-slate-950/35 backdrop-blur-xl sm:p-7">
+            <div
+              style={{ "--cp-vt-name": "cp-login-entry" } as CSSProperties}
+              className="cp-vt-always w-full max-w-[29rem] rounded-2xl border border-white/50 bg-white/80 p-6 shadow-2xl shadow-slate-950/35 backdrop-blur-xl sm:p-7"
+            >
               <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-[#0f2d5c]/10 px-3 py-1 text-[11px] font-bold text-[#0f2d5c] lg:hidden">
                 <ShieldCheckIcon className="h-3.5 w-3.5" />
                 <span>RCPIT Campus Plus</span>
