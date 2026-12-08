@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { BuildingIcon } from "@/presentation";
-import { requireRoleAccess } from "../../_lib/role-guard";
+import { getCachedDashboardInsights, requireRoleAccess } from "../../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
 export default async function DirectorDepartmentsPage() {
   const { actor, container } = await requireRoleAccess("Director");
-  const insights = await container.getDashboardInsightsUseCase.execute(actor);
+  const insights = await getCachedDashboardInsights(container, actor);
   const kLabel = `Suppressed (< ${insights.kAnonymityThresholdApplied})`;
 
   return (

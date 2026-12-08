@@ -160,3 +160,13 @@ export const getCachedRoleGovernanceDirectory = cache(
   (container: RequestContainerType, actor: VerifiedIdentityContext) =>
     container.manageRoleGovernanceUseCase.listDirectory(actor)
 );
+
+export const getCachedScopedAnalyticsSummary = cache(
+  (container: RequestContainerType, actor: VerifiedIdentityContext) =>
+    container.getScopedAnalyticsSummaryUseCase.execute(actor)
+);
+
+export const getCachedWorkflowTransitions = cache(
+  (container: RequestContainerType, actor: VerifiedIdentityContext) =>
+    container.listActorWorkflowTransitionsUseCase.execute(actor)
+);

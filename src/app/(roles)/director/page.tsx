@@ -16,7 +16,10 @@ import {
   TrendLineChartCard,
   formatShortDate,
 } from "@/presentation";
-import { DashboardPanelSkeleton } from "../_lib/dashboard-skeletons";
+import {
+  DashboardKpiRowSkeleton,
+  DashboardPanelSkeleton,
+} from "../_lib/dashboard-skeletons";
 import {
   type RequestContainerType,
   getCachedActiveTaxonomy,
@@ -124,8 +127,33 @@ async function DirectorPriorityWatchListSection({
   );
 }
 
-export default async function DirectorDashboardPage() {
-  const { actor, container } = await requireRoleAccess("Director");
+async function DirectorEscalatedHeaderButton({
+  actor,
+  container,
+}: {
+  readonly actor: VerifiedIdentityContext;
+  readonly container: RequestContainerType;
+}) {
+  const insights = await getCachedDashboardInsights(container, actor);
+
+  return (
+    <Link
+      href="/director/complaints?status=Escalated"
+      className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-orange-700"
+    >
+      <AlertTriangleIcon className="h-3.5 w-3.5" />
+      <span>Escalated ({insights.operational.escalated})</span>
+    </Link>
+  );
+}
+
+async function DirectorKpiSection({
+  actor,
+  container,
+}: {
+  readonly actor: VerifiedIdentityContext;
+  readonly container: RequestContainerType;
+}) {
   const insights = await getCachedDashboardInsights(container, actor);
 
   const escalatedRatio =
@@ -142,6 +170,123 @@ export default async function DirectorDashboardPage() {
       : 0;
 
   return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <KpiCard
+        staggerIndex={0}
+        label="Total Complaints"
+        value={insights.operational.total}
+        badge={
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+            All Depts
+          </span>
+        }
+        icon={<BuildingIcon className="h-4 w-4" />}
+      />
+      <KpiCard
+        staggerIndex={1}
+        label="Active Complaints"
+        value={insights.operational.active}
+        tone="accent"
+        roleAccent="Director"
+        badge={
+          insights.operational.overdue > 0 ? (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+              {insights.operational.overdue} overdue
+            </span>
+          ) : undefined
+        }
+        icon={<ClockIcon className="h-4 w-4" />}
+      />
+      <KpiCard
+        staggerIndex={2}
+        label="Resolved"
+        value={insights.operational.resolved}
+        badge={
+          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+            {resolvedRatio}% rate
+          </span>
+        }
+        icon={<CheckCircleIcon className="h-4 w-4" />}
+      />
+      <KpiCard
+        staggerIndex={3}
+        label="Escalated"
+        value={insights.operational.escalated}
+        tone={insights.operational.escalated > 0 ? "danger" : "default"}
+        badge={
+          <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800">
+            {escalatedRatio}% share
+          </span>
+        }
+        icon={<AlertTriangleIcon className="h-4 w-4" />}
+      />
+    </div>
+  );
+}
+
+async function DirectorAnalyticsRightColumn({
+  actor,
+  container,
+}: {
+  readonly actor: VerifiedIdentityContext;
+  readonly container: RequestContainerType;
+}) {
+  const insights = await getCachedDashboardInsights(container, actor);
+
+  return (
+    <div className="min-w-0 space-y-6 lg:col-span-5">
+      <TrendLineChartCard
+        title="Complaints Trend (Last 6 Months)"
+        subtitle="Submitted vs. Resolved institutional trajectory"
+        kThreshold={insights.kAnonymityThresholdApplied}
+        points={insights.monthlyTrend}
+      />
+
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
+        <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-3">
+          <SparklesIcon className="h-4 w-4 text-orange-600" />
+          <h2 className="font-display text-base font-bold text-slate-900">
+            Quick Insights
+          </h2>
+        </div>
+        <dl className="grid gap-3 text-xs sm:grid-cols-2">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <dt className="font-semibold text-slate-500">Top Category</dt>
+            <dd className="mt-1 truncate font-display text-sm font-bold text-slate-900">
+              {insights.quickInsights.topCategoryLabel ?? "No data yet"}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <dt className="font-semibold text-slate-500">Avg. Resolution</dt>
+            <dd className="mt-1 truncate font-display text-sm font-bold text-slate-900">
+              {insights.quickInsights.avgResolutionLabel}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <dt className="font-semibold text-slate-500">SLA Compliance</dt>
+            <dd className="mt-1 truncate font-display text-sm font-bold text-slate-900">
+              {insights.quickInsights.slaComplianceLabel}
+            </dd>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <dt className="font-semibold text-slate-500">
+              Urgent / Overdue Watch
+            </dt>
+            <dd className="mt-1 font-display text-sm font-bold text-slate-900">
+              {insights.operational.criticalOrUrgent} urgent &middot;{" "}
+              {insights.operational.overdue} overdue
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+  );
+}
+
+export default async function DirectorDashboardPage() {
+  const { actor, container } = await requireRoleAccess("Director");
+
+  return (
     <DashboardReveal>
       <DashboardRevealItem>
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -155,13 +300,13 @@ export default async function DirectorDashboardPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/director/complaints?status=Escalated"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-orange-700"
+            <Suspense
+              fallback={
+                <span className="inline-flex h-8 w-32 rounded-xl bg-orange-600/20 cp-shimmer" />
+              }
             >
-              <AlertTriangleIcon className="h-3.5 w-3.5" />
-              <span>Escalated ({insights.operational.escalated})</span>
-            </Link>
+              <DirectorEscalatedHeaderButton actor={actor} container={container} />
+            </Suspense>
             <Link
               href="/director/reports"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -175,57 +320,9 @@ export default async function DirectorDashboardPage() {
 
       {/* 4 KPI Cards with Trend Pills */}
       <DashboardRevealItem>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiCard
-            staggerIndex={0}
-            label="Total Complaints"
-            value={insights.operational.total}
-            badge={
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                All Depts
-              </span>
-            }
-            icon={<BuildingIcon className="h-4 w-4" />}
-          />
-          <KpiCard
-            staggerIndex={1}
-            label="Active Complaints"
-            value={insights.operational.active}
-            tone="accent"
-            roleAccent="Director"
-            badge={
-              insights.operational.overdue > 0 ? (
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                  {insights.operational.overdue} overdue
-                </span>
-              ) : undefined
-            }
-            icon={<ClockIcon className="h-4 w-4" />}
-          />
-          <KpiCard
-            staggerIndex={2}
-            label="Resolved"
-            value={insights.operational.resolved}
-            badge={
-              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                {resolvedRatio}% rate
-              </span>
-            }
-            icon={<CheckCircleIcon className="h-4 w-4" />}
-          />
-          <KpiCard
-            staggerIndex={3}
-            label="Escalated"
-            value={insights.operational.escalated}
-            tone={insights.operational.escalated > 0 ? "danger" : "default"}
-            badge={
-              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800">
-                {escalatedRatio}% share
-              </span>
-            }
-            icon={<AlertTriangleIcon className="h-4 w-4" />}
-          />
-        </div>
+        <Suspense fallback={<DashboardKpiRowSkeleton columns={4} />}>
+          <DirectorKpiSection actor={actor} container={container} />
+        </Suspense>
       </DashboardRevealItem>
 
       {/* 2-Column Body */}
@@ -243,52 +340,16 @@ export default async function DirectorDashboardPage() {
           </Suspense>
 
           {/* Right: 6-Month Trend + Quick Insights */}
-          <div className="min-w-0 space-y-6 lg:col-span-5">
-            <TrendLineChartCard
-              title="Complaints Trend (Last 6 Months)"
-              subtitle="Submitted vs. Resolved institutional trajectory"
-              kThreshold={insights.kAnonymityThresholdApplied}
-              points={insights.monthlyTrend}
-            />
-
-            <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
-              <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-3">
-                <SparklesIcon className="h-4 w-4 text-orange-600" />
-                <h2 className="font-display text-base font-bold text-slate-900">
-                  Quick Insights
-                </h2>
+          <Suspense
+            fallback={
+              <div className="space-y-6 lg:col-span-5">
+                <DashboardPanelSkeleton rows={4} heightClass="min-h-[260px]" />
+                <DashboardPanelSkeleton rows={3} heightClass="min-h-[190px]" />
               </div>
-              <dl className="grid gap-3 text-xs sm:grid-cols-2">
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                  <dt className="font-semibold text-slate-500">Top Category</dt>
-                  <dd className="mt-1 truncate font-display text-sm font-bold text-slate-900">
-                    {insights.quickInsights.topCategoryLabel ?? "No data yet"}
-                  </dd>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                  <dt className="font-semibold text-slate-500">Avg. Resolution</dt>
-                  <dd className="mt-1 truncate font-display text-sm font-bold text-slate-900">
-                    {insights.quickInsights.avgResolutionLabel}
-                  </dd>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                  <dt className="font-semibold text-slate-500">SLA Compliance</dt>
-                  <dd className="mt-1 truncate font-display text-sm font-bold text-slate-900">
-                    {insights.quickInsights.slaComplianceLabel}
-                  </dd>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                  <dt className="font-semibold text-slate-500">
-                    Urgent / Overdue Watch
-                  </dt>
-                  <dd className="mt-1 font-display text-sm font-bold text-slate-900">
-                    {insights.operational.criticalOrUrgent} urgent &middot;{" "}
-                    {insights.operational.overdue} overdue
-                  </dd>
-                </div>
-              </dl>
-            </section>
-          </div>
+            }
+          >
+            <DirectorAnalyticsRightColumn actor={actor} container={container} />
+          </Suspense>
         </div>
       </DashboardRevealItem>
     </DashboardReveal>

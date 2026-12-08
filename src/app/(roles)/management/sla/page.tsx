@@ -7,7 +7,11 @@ import {
   ShieldCheckIcon,
 } from "@/presentation";
 import { ReferenceDataConsole } from "@/modules/administration/presentation";
-import { requireRoleAccess } from "../../_lib/role-guard";
+import {
+  getCachedDashboardInsights,
+  getCachedReferenceDataList,
+  requireRoleAccess,
+} from "../../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -17,8 +21,8 @@ export default async function ManagementSlaPage() {
   );
 
   const [snapshot, insights] = await Promise.all([
-    container.manageReferenceDataUseCase.list(actor),
-    container.getDashboardInsightsUseCase.execute(actor),
+    getCachedReferenceDataList(container, actor),
+    getCachedDashboardInsights(container, actor),
   ]);
 
   const supLabel = `Suppressed (< ${insights.kAnonymityThresholdApplied})`;

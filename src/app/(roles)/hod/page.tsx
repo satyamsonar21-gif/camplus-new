@@ -20,7 +20,10 @@ import {
   UsersIcon,
   formatShortDate,
 } from "@/presentation";
-import { DashboardPanelSkeleton } from "../_lib/dashboard-skeletons";
+import {
+  DashboardKpiRowSkeleton,
+  DashboardPanelSkeleton,
+} from "../_lib/dashboard-skeletons";
 import {
   type RequestContainerType,
   getCachedActiveTaxonomy,
@@ -199,9 +202,104 @@ async function HodFacultyWorkloadSection({
   );
 }
 
+async function HodAssignCtaButton({
+  actor,
+  container,
+}: {
+  readonly actor: VerifiedIdentityContext;
+  readonly container: RequestContainerType;
+}) {
+  const insights = await getCachedDashboardInsights(container, actor);
+
+  return (
+    <Link
+      href="/hod/assign"
+      className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-violet-700"
+    >
+      <UserPlusIcon className="h-4 w-4" />
+      <span>Assign Unassigned ({insights.operational.unassigned})</span>
+    </Link>
+  );
+}
+
+async function HodKpiSection({
+  actor,
+  container,
+}: {
+  readonly actor: VerifiedIdentityContext;
+  readonly container: RequestContainerType;
+}) {
+  const insights = await getCachedDashboardInsights(container, actor);
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <KpiCard
+        staggerIndex={0}
+        label="Incoming"
+        value={insights.operational.incoming}
+        tone="accent"
+        roleAccent="HOD"
+        icon={<InboxStackIcon className="h-4 w-4" />}
+      />
+      <KpiCard
+        staggerIndex={1}
+        label="Unassigned"
+        value={insights.operational.unassigned}
+        tone={insights.operational.unassigned > 0 ? "warning" : "default"}
+        icon={<UserPlusIcon className="h-4 w-4" />}
+      />
+      <KpiCard
+        staggerIndex={2}
+        label="In Progress"
+        value={insights.operational.inProgress}
+        icon={<ClockIcon className="h-4 w-4" />}
+      />
+      <KpiCard
+        staggerIndex={3}
+        label="Resolved"
+        value={insights.operational.resolved}
+        icon={<CheckCircleIcon className="h-4 w-4" />}
+      />
+      <KpiCard
+        staggerIndex={4}
+        label="Escalated"
+        value={insights.operational.escalated}
+        tone={insights.operational.escalated > 0 ? "danger" : "default"}
+        icon={<AlertTriangleIcon className="h-4 w-4" />}
+      />
+    </div>
+  );
+}
+
+async function HodOverviewDonutSection({
+  actor,
+  container,
+}: {
+  readonly actor: VerifiedIdentityContext;
+  readonly container: RequestContainerType;
+}) {
+  const insights = await getCachedDashboardInsights(container, actor);
+
+  return (
+    <DonutChartCard
+      title="Department Overview"
+      subtitle="Status cohorts under k-anonymity guard"
+      centerLabel="Dept"
+      totalCount={insights.cohorts.total}
+      kThreshold={insights.kAnonymityThresholdApplied}
+      items={insights.statusBreakdown.map((s) => ({
+        key: s.key,
+        label: s.label,
+        count: s.count,
+        suppressed: s.suppressed,
+        color: s.color,
+      }))}
+    />
+  );
+}
+
 export default async function HodDashboardPage() {
   const { actor, container } = await requireRoleAccess("HOD");
-  const insights = await getCachedDashboardInsights(container, actor);
 
   const quickActions = [
     {
@@ -247,54 +345,21 @@ export default async function HodDashboardPage() {
               and supervise SLA adherence.
             </p>
           </div>
-          <Link
-            href="/hod/assign"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-violet-700"
+          <Suspense
+            fallback={
+              <span className="inline-flex h-10 w-44 rounded-xl bg-violet-600/20 cp-shimmer" />
+            }
           >
-            <UserPlusIcon className="h-4 w-4" />
-            <span>Assign Unassigned ({insights.operational.unassigned})</span>
-          </Link>
+            <HodAssignCtaButton actor={actor} container={container} />
+          </Suspense>
         </div>
       </DashboardRevealItem>
 
       {/* 5 KPI Cards */}
       <DashboardRevealItem>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <KpiCard
-            staggerIndex={0}
-            label="Incoming"
-            value={insights.operational.incoming}
-            tone="accent"
-            roleAccent="HOD"
-            icon={<InboxStackIcon className="h-4 w-4" />}
-          />
-          <KpiCard
-            staggerIndex={1}
-            label="Unassigned"
-            value={insights.operational.unassigned}
-            tone={insights.operational.unassigned > 0 ? "warning" : "default"}
-            icon={<UserPlusIcon className="h-4 w-4" />}
-          />
-          <KpiCard
-            staggerIndex={2}
-            label="In Progress"
-            value={insights.operational.inProgress}
-            icon={<ClockIcon className="h-4 w-4" />}
-          />
-          <KpiCard
-            staggerIndex={3}
-            label="Resolved"
-            value={insights.operational.resolved}
-            icon={<CheckCircleIcon className="h-4 w-4" />}
-          />
-          <KpiCard
-            staggerIndex={4}
-            label="Escalated"
-            value={insights.operational.escalated}
-            tone={insights.operational.escalated > 0 ? "danger" : "default"}
-            icon={<AlertTriangleIcon className="h-4 w-4" />}
-          />
-        </div>
+        <Suspense fallback={<DashboardKpiRowSkeleton columns={5} />}>
+          <HodKpiSection actor={actor} container={container} />
+        </Suspense>
       </DashboardRevealItem>
 
       {/* 2-Column Body */}
@@ -313,20 +378,13 @@ export default async function HodDashboardPage() {
 
           {/* Right: Donut + Faculty Workload */}
           <div className="min-w-0 space-y-6 lg:col-span-5">
-            <DonutChartCard
-              title="Department Overview"
-              subtitle="Status cohorts under k-anonymity guard"
-              centerLabel="Dept"
-              totalCount={insights.cohorts.total}
-              kThreshold={insights.kAnonymityThresholdApplied}
-              items={insights.statusBreakdown.map((s) => ({
-                key: s.key,
-                label: s.label,
-                count: s.count,
-                suppressed: s.suppressed,
-                color: s.color,
-              }))}
-            />
+            <Suspense
+              fallback={
+                <DashboardPanelSkeleton rows={4} heightClass="min-h-[260px]" />
+              }
+            >
+              <HodOverviewDonutSection actor={actor} container={container} />
+            </Suspense>
 
             <Suspense
               fallback={

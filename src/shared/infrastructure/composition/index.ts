@@ -7,6 +7,7 @@
  */
 
 import "server-only";
+import { cache } from "react";
 import {
   createServerSupabaseClient,
   getPublicConfig,
@@ -93,7 +94,7 @@ import {
 } from "@/modules/analytics";
 import { SupabaseAnalyticsRepository } from "@/modules/analytics/infrastructure";
 
-export async function createRequestContainer(env: EnvLookup = process.env) {
+async function buildRequestContainer(env: EnvLookup = process.env) {
   const supabase = await createServerSupabaseClient(env);
   const authUser = await getVerifiedAuthUser(env);
   const storageConfig = getStorageConfig(env);
@@ -228,6 +229,17 @@ export async function createRequestContainer(env: EnvLookup = process.env) {
     ),
     listAssignableHandlersUseCase: new ListAssignableHandlersUseCase(adminRepo),
   };
+}
+
+const getCachedDefaultRequestContainer = cache(() =>
+  buildRequestContainer(process.env)
+);
+
+export async function createRequestContainer(env: EnvLookup = process.env) {
+  if (env === process.env) {
+    return getCachedDefaultRequestContainer();
+  }
+  return buildRequestContainer(env);
 }
 
 export async function createAuthCallbackContainer(

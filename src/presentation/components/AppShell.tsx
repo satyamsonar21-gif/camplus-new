@@ -128,6 +128,7 @@ function SidebarNavList({
   navItems,
   themeActiveHex,
   currentSearch,
+  optimisticHref,
   onNavigate,
 }: {
   readonly scope: "desktop" | "mobile";
@@ -135,11 +136,18 @@ function SidebarNavList({
   readonly navItems: readonly NavItem[];
   readonly themeActiveHex: string;
   readonly currentSearch: string;
+  readonly optimisticHref: string | null;
   readonly onNavigate: (href: string) => void;
 }) {
   const pathname = usePathname();
   const prefersReducedMotion = useReducedMotion();
-  const searchParams = new URLSearchParams(currentSearch);
+  const [optPath, optQuery] = optimisticHref
+    ? optimisticHref.split("?")
+    : [null, ""];
+  const effectivePathname = optPath ?? pathname;
+  const searchParams = new URLSearchParams(
+    optimisticHref ? (optQuery ?? "") : currentSearch
+  );
 
   return (
     <LayoutGroup id={`nav-group-${scope}-${role}`}>
@@ -148,7 +156,7 @@ function SidebarNavList({
           const active = isNavItemActive(
             item.href,
             navItems,
-            pathname,
+            effectivePathname,
             searchParams
           );
           const iconKey = inferNavIcon(item);
@@ -223,6 +231,7 @@ export function AppShell({
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [pendingFromPath, setPendingFromPath] = useState<string | null>(null);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [bellOpen, setBellOpen] = useState(false);
@@ -478,13 +487,18 @@ export function AppShell({
         navItems={itemsWithLiveUnread}
         themeActiveHex={theme.activePillHex}
         currentSearch={currentSearch}
+        optimisticHref={navPending ? pendingHref : null}
         onNavigate={(href) => {
           setMobileNavOpen(false);
           setNavClickTick((t) => t + 1);
-          const [, nextQuery = ""] = href.split("?");
+          const [targetPath, nextQuery = ""] = href.split("?");
           setCurrentSearch(nextQuery ? `?${nextQuery}` : "");
-          if (pathname !== href.split("?")[0]) {
+          if (pathname !== targetPath) {
             setPendingFromPath(pathname);
+            setPendingHref(href);
+          } else {
+            setPendingFromPath(null);
+            setPendingHref(null);
           }
         }}
       />

@@ -1,6 +1,10 @@
 import { AnalyticsDashboardPanel } from "@/modules/analytics/presentation";
 import { DonutChartCard, TrendLineChartCard } from "@/presentation";
-import { requireRoleAccess } from "../../_lib/role-guard";
+import {
+  getCachedDashboardInsights,
+  getCachedScopedAnalyticsSummary,
+  requireRoleAccess,
+} from "../../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -9,8 +13,8 @@ export default async function ManagementReportsPage() {
     "Institutional Management"
   );
   const [summary, insights] = await Promise.all([
-    container.getScopedAnalyticsSummaryUseCase.execute(actor),
-    container.getDashboardInsightsUseCase.execute(actor),
+    getCachedScopedAnalyticsSummary(container, actor),
+    getCachedDashboardInsights(container, actor),
   ]);
 
   return (

@@ -22,11 +22,13 @@ export class SupabaseAnalyticsRepository
     readonly byCategory: readonly AnalyticsBucket[];
   }> {
     // Runs strictly under caller's verified JWT + PostgreSQL RLS scope
-    const { data, error } = await this.supabase
-      .from("complaints")
-      .select("status, category_id");
+    const [{ data, error }, { data: cats, error: catErr }] = await Promise.all([
+      this.supabase.from("complaints").select("status, category_id"),
+      this.supabase.from("complaint_categories").select("id, name"),
+    ]);
 
     if (error) throw mapSupabaseError(error, "Failed to load scoped analytics.");
+    if (catErr) throw mapSupabaseError(catErr, "Failed to load complaint categories.");
 
     const rows = data ?? [];
     let openCount = 0;
@@ -51,15 +53,7 @@ export class SupabaseAnalyticsRepository
     }
 
     const categoryIds = [...categoryCounts.keys()];
-    let categoryNames = new Map<string, string>();
-    if (categoryIds.length > 0) {
-      const { data: cats, error: catErr } = await this.supabase
-        .from("complaint_categories")
-        .select("id, name")
-        .in("id", categoryIds);
-      if (catErr) throw mapSupabaseError(catErr);
-      categoryNames = new Map((cats ?? []).map((c) => [c.id, c.name]));
-    }
+    const categoryNames = new Map((cats ?? []).map((c) => [c.id, c.name]));
 
     const byCategory: AnalyticsBucket[] = categoryIds.map((catId) => ({
       key: catId,

@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { CampusRole } from "@/shared/domain";
+import { CAMPUS_ROLES, type CampusRole } from "@/shared/domain";
 import {
   mapSupabaseError,
   type Database,
@@ -23,6 +23,7 @@ export class SupabaseIdentityRepository implements IdentityRepositoryPort {
     const [
       { data: profile, error: profileErr },
       { data: assignments, error: roleErr },
+      { data: roles, error: rolesErr },
     ] = await Promise.all([
       this.supabase
         .from("user_profiles")
@@ -35,6 +36,10 @@ export class SupabaseIdentityRepository implements IdentityRepositoryPort {
         .eq("user_id", userId)
         .is("revoked_at", null)
         .order("granted_at", { ascending: false }),
+      this.supabase
+        .from("roles")
+        .select("id, code")
+        .in("code", [...CAMPUS_ROLES]),
     ]);
 
     if (profileErr) {
@@ -60,11 +65,6 @@ export class SupabaseIdentityRepository implements IdentityRepositoryPort {
         activeRoles: [],
       };
     }
-
-    const { data: roles, error: rolesErr } = await this.supabase
-      .from("roles")
-      .select("id, code")
-      .in("id", roleIds);
 
     if (rolesErr) {
       throw mapSupabaseError(rolesErr, "Failed to look up role definitions.");

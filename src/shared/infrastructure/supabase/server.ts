@@ -4,15 +4,14 @@
  * Never uses SUPABASE_SERVICE_ROLE_KEY or raw PostgreSQL connections.
  */
 
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import type { User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { getSupabaseServerConfig, type EnvLookup } from "../env";
 import type { Database } from "./database.types";
 
-export async function createServerSupabaseClient(
-  env: EnvLookup = process.env
-) {
+async function buildServerSupabaseClient(env: EnvLookup = process.env) {
   if (typeof window !== "undefined") {
     throw new Error(
       "SECURITY [ADR-001]: createServerSupabaseClient() must only run on the server."
@@ -41,11 +40,20 @@ export async function createServerSupabaseClient(
   });
 }
 
-/**
- * Verifies the user identity against Supabase Auth server.
- * Never trusts unverified cookie session payloads alone.
- */
-export async function getVerifiedAuthUser(
+const getCachedDefaultSupabaseClient = cache(() =>
+  buildServerSupabaseClient(process.env)
+);
+
+export async function createServerSupabaseClient(
+  env: EnvLookup = process.env
+) {
+  if (env === process.env) {
+    return getCachedDefaultSupabaseClient();
+  }
+  return buildServerSupabaseClient(env);
+}
+
+async function resolveVerifiedAuthUser(
   env: EnvLookup = process.env
 ): Promise<User | null> {
   const supabase = await createServerSupabaseClient(env);
@@ -54,4 +62,21 @@ export async function getVerifiedAuthUser(
     return null;
   }
   return data.user;
+}
+
+const getCachedDefaultVerifiedAuthUser = cache(() =>
+  resolveVerifiedAuthUser(process.env)
+);
+
+/**
+ * Verifies the user identity against Supabase Auth server once per HTTP request.
+ * Never trusts unverified cookie session payloads alone.
+ */
+export async function getVerifiedAuthUser(
+  env: EnvLookup = process.env
+): Promise<User | null> {
+  if (env === process.env) {
+    return getCachedDefaultVerifiedAuthUser();
+  }
+  return resolveVerifiedAuthUser(env);
 }

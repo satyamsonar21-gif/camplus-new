@@ -1,11 +1,14 @@
 import { AnalyticsDashboardPanel } from "@/modules/analytics/presentation";
-import { requireRoleAccess } from "../../_lib/role-guard";
+import {
+  getCachedScopedAnalyticsSummary,
+  requireRoleAccess,
+} from "../../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
 export default async function DirectorReportsPage() {
   const { actor, container } = await requireRoleAccess("Director");
-  const summary = await container.getScopedAnalyticsSummaryUseCase.execute(actor);
+  const summary = await getCachedScopedAnalyticsSummary(container, actor);
 
   return (
     <AnalyticsDashboardPanel

@@ -187,7 +187,9 @@ export class SupabaseComplaintRepository
   } | null> {
     const { data: c, error: cErr } = await this.supabase
       .from("complaints")
-      .select("*")
+      .select(
+        "id, tracking_ref, creator_id, department_id, category_id, title, description, status, priority, sensitivity_level, current_assignee_id, recurrence_of_complaint_id, sla_due_at, sla_paused_at, escalation_level, resolution_summary, resolved_at, closed_at, version, created_at, updated_at"
+      )
       .eq("id", complaintId)
       .maybeSingle();
 
@@ -197,12 +199,16 @@ export class SupabaseComplaintRepository
     const [auditRes, clarRes, fwdRes, attRes, escRes] = await Promise.all([
       this.supabase
         .from("complaint_audit_history")
-        .select("*")
+        .select(
+          "id, action_type, from_status, to_status, is_internal, public_summary, actor_role_snapshot, actor_id, metadata, correlation_id, created_at"
+        )
         .eq("complaint_id", complaintId)
         .order("created_at", { ascending: true }),
       this.supabase
         .from("complaint_clarifications")
-        .select("*")
+        .select(
+          "id, message_type, visibility, body, author_id, author_role_snapshot, created_at"
+        )
         .eq("complaint_id", complaintId)
         .order("created_at", { ascending: true }),
       this.supabase

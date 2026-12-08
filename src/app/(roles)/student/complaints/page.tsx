@@ -1,5 +1,5 @@
 import { ComplaintQueueView } from "@/modules/complaints/presentation";
-import { requireRoleAccess } from "../../_lib/role-guard";
+import { getCachedActiveTaxonomy, requireRoleAccess } from "../../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,7 @@ export default async function StudentComplaintsPage() {
       {},
       { page: 1, pageSize: 20 }
     ),
-    container.listActiveReferenceTaxonomyUseCase.execute(actor),
+    getCachedActiveTaxonomy(container, actor),
   ]);
 
   return (

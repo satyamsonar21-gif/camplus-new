@@ -8,7 +8,12 @@ import {
   TrendLineChartCard,
   UsersIcon,
 } from "@/presentation";
-import { requireRoleAccess } from "../../_lib/role-guard";
+import {
+  getCachedDashboardInsights,
+  getCachedReferenceDataList,
+  getCachedRoleGovernanceDirectory,
+  requireRoleAccess,
+} from "../../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -18,9 +23,9 @@ export default async function ManagementOverviewPage() {
   );
 
   const [snapshot, directory, insights] = await Promise.all([
-    container.manageReferenceDataUseCase.list(actor),
-    container.manageRoleGovernanceUseCase.listDirectory(actor),
-    container.getDashboardInsightsUseCase.execute(actor),
+    getCachedReferenceDataList(container, actor),
+    getCachedRoleGovernanceDirectory(container, actor),
+    getCachedDashboardInsights(container, actor),
   ]);
 
   const pendingRequests = directory.provisioningRequests.filter(

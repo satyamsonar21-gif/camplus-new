@@ -8,13 +8,13 @@ import {
   KpiCard,
   TrendLineChartCard,
 } from "@/presentation";
-import { requireRoleAccess } from "../../_lib/role-guard";
+import { getCachedDashboardInsights, requireRoleAccess } from "../../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
 export default async function DirectorOverviewPage() {
   const { actor, container } = await requireRoleAccess("Director");
-  const insights = await container.getDashboardInsightsUseCase.execute(actor);
+  const insights = await getCachedDashboardInsights(container, actor);
 
   return (
     <div className="space-y-6">

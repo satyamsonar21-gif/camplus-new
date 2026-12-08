@@ -6,7 +6,13 @@ import {
   UserPlusIcon,
   formatShortDate,
 } from "@/presentation";
-import { requireRoleAccess } from "../../_lib/role-guard";
+import {
+  getCachedActiveTaxonomy,
+  getCachedAssignableHandlers,
+  getCachedComplaintList,
+  getCachedDashboardInsights,
+  requireRoleAccess,
+} from "../../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -14,21 +20,11 @@ export default async function HodAssignPage() {
   const { actor, container } = await requireRoleAccess("HOD");
 
   const [handlers, submittedQueue, reviewQueue, taxonomy] = await Promise.all([
-    container.listAssignableHandlersUseCase.execute(
-      actor,
-      actor.departmentId ?? null
-    ),
-    container.listComplaintsUseCase.execute(
-      actor,
-      { status: "Submitted" },
-      { page: 1, pageSize: 25 }
-    ),
-    container.listComplaintsUseCase.execute(
-      actor,
-      { status: "Under review" },
-      { page: 1, pageSize: 25 }
-    ),
-    container.listActiveReferenceTaxonomyUseCase.execute(actor),
+    getCachedAssignableHandlers(container, actor, actor.departmentId ?? null),
+    getCachedComplaintList(container, actor, "Submitted", 25),
+    getCachedComplaintList(container, actor, "Under review", 25),
+    getCachedActiveTaxonomy(container, actor),
+    getCachedDashboardInsights(container, actor),
   ]);
 
   const insights = await container.getDashboardInsightsUseCase.execute(

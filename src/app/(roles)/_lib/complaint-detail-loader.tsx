@@ -1,7 +1,12 @@
 import { notFound } from "next/navigation";
 import { ApplicationError } from "@/shared/application";
 import { DomainError, type CampusRole } from "@/shared/domain";
-import { requireRoleAccess } from "./role-guard";
+import {
+  getCachedActiveTaxonomy,
+  getCachedAssignableHandlers,
+  getCachedWorkflowTransitions,
+  requireRoleAccess,
+} from "./role-guard";
 import { AlertBanner } from "@/presentation";
 import {
   ComplaintDetailWorkspace,
@@ -27,10 +32,10 @@ export async function renderScopedComplaintDetailPage(input: {
     const [detail, taxonomy, allowedTransitions, assignableHandlers] =
       await Promise.all([
         container.getComplaintDetailUseCase.execute(actor, input.complaintId),
-        container.listActiveReferenceTaxonomyUseCase.execute(actor),
-        container.listActorWorkflowTransitionsUseCase.execute(actor),
+        getCachedActiveTaxonomy(container, actor),
+        getCachedWorkflowTransitions(container, actor),
         isSupervisor
-          ? container.listAssignableHandlersUseCase.execute(actor, null)
+          ? getCachedAssignableHandlers(container, actor, null)
           : Promise.resolve<readonly AssignableHandlerView[]>([]),
       ]);
 

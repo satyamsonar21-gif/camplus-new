@@ -1,5 +1,5 @@
 import { ComplaintSubmissionForm } from "@/modules/complaints/presentation";
-import { requireRoleAccess } from "../../_lib/role-guard";
+import { getCachedActiveTaxonomy, requireRoleAccess } from "../../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,7 @@ export default async function StudentSubmitComplaintPage({
 }) {
   const { actor, container } = await requireRoleAccess("Student");
   const [taxonomy, params] = await Promise.all([
-    container.listActiveReferenceTaxonomyUseCase.execute(actor),
+    getCachedActiveTaxonomy(container, actor),
     searchParams,
   ]);
 

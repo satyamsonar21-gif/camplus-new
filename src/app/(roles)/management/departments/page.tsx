@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { BuildingIcon } from "@/presentation";
 import { ReferenceDataConsole } from "@/modules/administration/presentation";
-import { requireRoleAccess } from "../../_lib/role-guard";
+import {
+  getCachedDashboardInsights,
+  getCachedReferenceDataList,
+  requireRoleAccess,
+} from "../../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -13,13 +17,12 @@ export default async function ManagementDepartmentsPage({
   const { actor, container } = await requireRoleAccess(
     "Institutional Management"
   );
-  const sp = await searchParams;
-  const searchTerm = sp.search?.trim().toLowerCase() ?? "";
-
-  const [snapshot, insights] = await Promise.all([
-    container.manageReferenceDataUseCase.list(actor),
-    container.getDashboardInsightsUseCase.execute(actor),
+  const [sp, snapshot, insights] = await Promise.all([
+    searchParams,
+    getCachedReferenceDataList(container, actor),
+    getCachedDashboardInsights(container, actor),
   ]);
+  const searchTerm = sp.search?.trim().toLowerCase() ?? "";
 
   const supLabel = `Suppressed (< ${insights.kAnonymityThresholdApplied})`;
   const filteredComparison = searchTerm

@@ -1,15 +1,19 @@
 import Link from "next/link";
 import { ActivityIcon, ArrowRightIcon } from "@/presentation";
-import { requireRoleAccess } from "../../_lib/role-guard";
+import {
+  getCachedAssignableHandlers,
+  getCachedDashboardInsights,
+  requireRoleAccess,
+} from "../../_lib/role-guard";
 
 export const dynamic = "force-dynamic";
 
 export default async function HodWorkloadPage() {
   const { actor, container } = await requireRoleAccess("HOD");
-  const handlers = await container.listAssignableHandlersUseCase.execute(
-    actor,
-    actor.departmentId ?? null
-  );
+  const [handlers] = await Promise.all([
+    getCachedAssignableHandlers(container, actor, actor.departmentId ?? null),
+    getCachedDashboardInsights(container, actor),
+  ]);
   const insights = await container.getDashboardInsightsUseCase.execute(
     actor,
     handlers
