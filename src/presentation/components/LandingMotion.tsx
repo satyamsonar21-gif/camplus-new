@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { CampusRole } from "@/shared/domain";
 import { CRISP_SPRING, DURATIONS, EDITORIAL_EASE } from "../motion/tokens";
@@ -520,5 +520,68 @@ export function LandingSecurityCard({
         {detail}
       </p>
     </motion.article>
+  );
+}
+
+export function HeroResolutionSparkline() {
+  const gradId = useId();
+  const prefersReducedMotion = useReducedMotion();
+
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 80 34"
+      className="h-9 w-20 shrink-0"
+      fill="none"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      <motion.path
+        d="M4 26 L18 22 L31 24 L46 14 L58 17 L74 6 L74 32 L4 32 Z"
+        fill={`url(#${gradId})`}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={
+          prefersReducedMotion
+            ? { duration: 0 }
+            : { duration: DURATIONS.draw, ease: EDITORIAL_EASE }
+        }
+      />
+      <motion.path
+        d="M4 26 L18 22 L31 24 L46 14 L58 17 L74 6"
+        stroke="#0284c7"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={{ pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={
+          prefersReducedMotion
+            ? { duration: 0 }
+            : { duration: DURATIONS.draw, ease: EDITORIAL_EASE }
+        }
+      />
+      <motion.circle
+        cx="74"
+        cy="6"
+        r="3.5"
+        fill="#165b59"
+        initial={{ opacity: 0, scale: 0.75 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={
+          prefersReducedMotion
+            ? { duration: 0 }
+            : {
+                duration: DURATIONS.seal,
+                delay: DURATIONS.draw * 0.7,
+                ease: EDITORIAL_EASE,
+              }
+        }
+      />
+    </svg>
   );
 }

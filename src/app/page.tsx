@@ -16,6 +16,7 @@ import {
   FolderCheckIcon,
   GraduationCapIcon,
   HelpCircleIcon,
+  HeroResolutionSparkline,
   LockIcon,
   MailIcon,
   PublicLandingMobileNav,
@@ -290,31 +291,7 @@ export default async function HomePage() {
                     Avg. Resolution
                   </p>
                 </div>
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 80 34"
-                  className="h-9 w-20 shrink-0"
-                  fill="none"
-                >
-                  <defs>
-                    <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.28" />
-                      <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0.02" />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d="M4 26 L18 22 L31 24 L46 14 L58 17 L74 6 L74 32 L4 32 Z"
-                    fill="url(#sparkFill)"
-                  />
-                  <path
-                    d="M4 26 L18 22 L31 24 L46 14 L58 17 L74 6"
-                    stroke="#0284c7"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <circle cx="74" cy="6" r="3.5" fill="#165b59" />
-                </svg>
+                <HeroResolutionSparkline />
               </div>
             </div>
           </div>

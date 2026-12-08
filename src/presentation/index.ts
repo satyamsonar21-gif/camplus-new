@@ -169,6 +169,7 @@ export {
 } from "./components/PublicUtilityShell";
 export {
   EditorialHeroHeadline,
+  HeroResolutionSparkline,
   HeroLifecyclePreview,
   HeroDashboardPreview,
   LandingFeatureCard,
