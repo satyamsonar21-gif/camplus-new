@@ -36,18 +36,12 @@ export function EditorialHeroHeadline({
     <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
       {lines.map((line, index) => (
         <span key={line} className="block overflow-hidden pb-[0.04em]">
-          <motion.span
-            initial={{ y: "105%" }}
-            animate={{ y: "0%" }}
-            transition={{
-              duration: DURATIONS.route,
-              delay: index * 0.06,
-              ease: EDITORIAL_EASE,
-            }}
-            className={`block ${index === lines.length - 1 ? "text-sky-200" : ""}`}
+          <span
+            style={{ animationDelay: `${index * 0.06}s` }}
+            className={`cp-headline-line${index === lines.length - 1 ? " text-sky-200" : ""}`}
           >
             {line}
-          </motion.span>
+          </span>
         </span>
       ))}
     </h1>
