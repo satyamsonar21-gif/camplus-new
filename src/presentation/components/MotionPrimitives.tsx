@@ -1,20 +1,21 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { MotionConfig, motion, type HTMLMotionProps } from "framer-motion";
+import {
+  MotionConfig,
+  motion,
+  useReducedMotion,
+  type HTMLMotionProps,
+} from "framer-motion";
+import {
+  CRISP_SPRING,
+  DURATIONS,
+  EDITORIAL_EASE,
+  MICRO_SPRING,
+} from "../motion/tokens";
 
-export const TACTILE_SPRING = {
-  type: "spring",
-  stiffness: 420,
-  damping: 32,
-  mass: 0.7,
-} as const;
-
-export const SMOOTH_SPRING = {
-  type: "spring",
-  stiffness: 320,
-  damping: 28,
-} as const;
+export const TACTILE_SPRING = MICRO_SPRING;
+export const SMOOTH_SPRING = CRISP_SPRING;
 
 export function MotionProvider({ children }: { readonly children: ReactNode }) {
   return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
@@ -31,13 +32,16 @@ export function ScrollReveal({
   className = "",
   ...rest
 }: ScrollRevealProps) {
+  const prefersReducedMotion = useReducedMotion();
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 14 }}
-      whileInView={{ opacity: 1, y: 0 }}
+      initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.992 }}
+      whileInView={{ opacity: 1, scale: 1 }}
       viewport={{ once: true, amount: 0.12 }}
       transition={{
-        ...SMOOTH_SPRING,
+        duration: DURATIONS.route,
+        ease: EDITORIAL_EASE,
         delay,
       }}
       className={className}
@@ -59,11 +63,16 @@ export function TactileCard({
   className = "",
   ...rest
 }: TactileCardProps) {
+  const prefersReducedMotion = useReducedMotion();
+
   return (
     <motion.div
-      whileHover={hoverLift ? { y: -2 } : undefined}
-      whileTap={{ scale: 0.992 }}
-      transition={TACTILE_SPRING}
+      whileHover={hoverLift && !prefersReducedMotion ? { y: -1 } : undefined}
+      whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
+      transition={{
+        duration: DURATIONS.press,
+        ease: EDITORIAL_EASE,
+      }}
       className={className}
       {...rest}
     >

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
+import { DURATIONS, EDITORIAL_EASE } from "../motion/tokens";
 
 export interface PageTransitionProps {
   readonly children: ReactNode;
@@ -16,11 +17,11 @@ export function PageTransition({
 
   return (
     <motion.div
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={prefersReducedMotion ? false : { opacity: 0.92, scale: 0.995 }}
+      animate={{ opacity: 1, scale: 1 }}
       transition={{
-        duration: 0.26,
-        ease: "easeOut",
+        duration: DURATIONS.ui,
+        ease: EDITORIAL_EASE,
       }}
       className={className}
     >

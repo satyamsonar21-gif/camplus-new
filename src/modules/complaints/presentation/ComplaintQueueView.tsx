@@ -1,9 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from "react";
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import {
   AlertBanner,
+  CRISP_SPRING,
   DataTable,
   PriorityBadge,
   StatusBadge,
@@ -68,6 +77,7 @@ export function ComplaintQueueView({
   const departmentId = useId();
   const categoryId = useId();
 
+  const prefersReducedMotion = useReducedMotion();
   const [data, setData] =
     useState<PaginatedResult<ComplaintSummaryDto>>(initialData);
   const [search, setSearch] = useState("");
@@ -278,7 +288,8 @@ export function ComplaintQueueView({
       render: (row) => (
         <Link
           href={`${detailBasePath}/${row.id}`}
-          className="font-mono text-xs font-semibold text-indigo-800 hover:underline"
+          style={{ "--cp-vt-name": `complaint-ref-${row.id}` } as CSSProperties}
+          className="cp-vt-desktop inline-block font-mono text-xs font-semibold text-indigo-800 hover:underline"
         >
           {row.trackingRef}
         </Link>
@@ -317,7 +328,13 @@ export function ComplaintQueueView({
     {
       key: "status",
       header: "Status",
-      render: (row) => <StatusBadge status={row.status} />,
+      render: (row) => (
+        <StatusBadge
+          status={row.status}
+          className="cp-vt-desktop"
+          style={{ "--cp-vt-name": `complaint-status-${row.id}` } as CSSProperties}
+        />
+      ),
     },
     {
       key: "priority",
@@ -364,53 +381,63 @@ export function ComplaintQueueView({
 
       {/* Quick-Filter Preset Tabs */}
       {quickPresets.length > 0 ? (
-        <div
-          role="group"
-          aria-label="Quick status filters"
-          className="flex flex-wrap items-center gap-1.5"
-        >
-          {quickPresets.map((preset) => {
-            const targetStatus = preset.status ?? "";
-            const targetPriority = preset.priority ?? "";
-            const targetScope = preset.scope;
-            const scopeMatches =
-              targetScope !== undefined
-                ? scopeFilter === targetScope
-                : defaultScope
-                  ? scopeFilter !== "all"
-                  : true;
-            const isActive = targetPriority
-              ? priority === targetPriority && !status && scopeMatches
-              : status === targetStatus && !priority && scopeMatches;
+        <LayoutGroup id={`queue-filters-${searchId}`}>
+          <div
+            role="group"
+            aria-label="Quick status filters"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            {quickPresets.map((preset) => {
+              const targetStatus = preset.status ?? "";
+              const targetPriority = preset.priority ?? "";
+              const targetScope = preset.scope;
+              const scopeMatches =
+                targetScope !== undefined
+                  ? scopeFilter === targetScope
+                  : defaultScope
+                    ? scopeFilter !== "all"
+                    : true;
+              const isActive = targetPriority
+                ? priority === targetPriority && !status && scopeMatches
+                : status === targetStatus && !priority && scopeMatches;
 
-            return (
-              <button
-                key={preset.label}
-                type="button"
-                disabled={loading}
-                aria-pressed={isActive}
-                onClick={() => {
-                  const nextScope = preset.scope ?? defaultScope;
-                  setStatus(targetStatus);
-                  setPriority(targetPriority);
-                  setScopeFilter(nextScope);
-                  void fetchComplaints(1, {
-                    status: targetStatus,
-                    priority: targetPriority,
-                    scope: nextScope,
-                  });
-                }}
-                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] disabled:opacity-60 ${
-                  isActive
-                    ? "border-indigo-900 bg-indigo-900 text-white shadow-2xs"
-                    : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-950"
-                }`}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  disabled={loading}
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    const nextScope = preset.scope ?? defaultScope;
+                    setStatus(targetStatus);
+                    setPriority(targetPriority);
+                    setScopeFilter(nextScope);
+                    void fetchComplaints(1, {
+                      status: targetStatus,
+                      priority: targetPriority,
+                      scope: nextScope,
+                    });
+                  }}
+                  className={`relative overflow-hidden rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors active:scale-[0.98] disabled:opacity-60 ${
+                    isActive
+                      ? "border-indigo-900 text-white shadow-2xs"
+                      : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-950"
+                  }`}
+                >
+                  {isActive ? (
+                    <motion.span
+                      layoutId="queue-filter-pill"
+                      transition={prefersReducedMotion ? { duration: 0 } : CRISP_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full bg-indigo-900"
+                    />
+                  ) : null}
+                  <span className="relative z-10">{preset.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
       ) : null}
 
       {/* Filters */}
@@ -591,11 +618,16 @@ export function ComplaintQueueView({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Link
                 href={`${detailBasePath}/${row.id}`}
-                className="font-mono text-xs font-semibold text-indigo-800 hover:underline"
+                style={{ "--cp-vt-name": `complaint-ref-${row.id}` } as CSSProperties}
+                className="cp-vt-mobile inline-block font-mono text-xs font-semibold text-indigo-800 hover:underline"
               >
                 {row.trackingRef}
               </Link>
-              <StatusBadge status={row.status} />
+              <StatusBadge
+                status={row.status}
+                className="cp-vt-mobile"
+                style={{ "--cp-vt-name": `complaint-status-${row.id}` } as CSSProperties}
+              />
             </div>
             <Link
               href={`${detailBasePath}/${row.id}`}

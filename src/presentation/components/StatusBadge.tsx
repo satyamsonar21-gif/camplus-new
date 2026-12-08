@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { ComplaintStatus } from "@/shared/domain";
 import { getFriendlyStatusLabel, getStatusLabel } from "../formatting";
 
@@ -55,19 +56,22 @@ export function StatusBadge({
   status,
   friendly = false,
   className = "",
+  style,
 }: {
   readonly status: ComplaintStatus;
   readonly friendly?: boolean;
   readonly className?: string;
+  readonly style?: CSSProperties;
 }) {
-  const style = STATUS_STYLE_MAP[status];
+  const toneStyle = STATUS_STYLE_MAP[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${style.pill} ${className}`}
+      style={style}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${toneStyle.pill} ${className}`}
     >
       <span
         aria-hidden="true"
-        className={`h-1.5 w-1.5 rounded-full ${style.dot}`}
+        className={`h-1.5 w-1.5 rounded-full ${toneStyle.dot}`}
       />
       <span>{friendly ? getFriendlyStatusLabel(status) : getStatusLabel(status)}</span>
     </span>
@@ -77,16 +81,19 @@ export function StatusBadge({
 export function PriorityBadge({
   priority,
   className = "",
+  style,
 }: {
   readonly priority: string;
   readonly className?: string;
+  readonly style?: CSSProperties;
 }) {
-  const style =
+  const toneStyle =
     PRIORITY_STYLE_MAP[priority] ??
     "border-slate-200 bg-slate-50 text-slate-800";
   return (
     <span
-      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors ${style} ${className}`}
+      style={style}
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold transition-colors ${toneStyle} ${className}`}
     >
       {priority}
     </span>

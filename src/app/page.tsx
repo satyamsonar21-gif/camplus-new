@@ -11,6 +11,7 @@ import {
   BarChartIcon,
   BuildingIcon,
   CheckCircleIcon,
+  EditorialHeroHeadline,
   FileTextIcon,
   FolderCheckIcon,
   GraduationCapIcon,
@@ -252,11 +253,9 @@ export default async function HomePage() {
                 <span>R. C. Patel Institute of Technology, Shirpur</span>
               </div>
 
-              <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
-                <span className="block">Your Campus.</span>
-                <span className="block">Your Voice.</span>
-                <span className="block text-sky-200">Your Resolution.</span>
-              </h1>
+              <EditorialHeroHeadline
+                lines={["Your Campus.", "Your Voice.", "Your Resolution."]}
+              />
 
               <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-100 sm:text-lg">
                 The official digital mediation and campus grievance platform of R. C.

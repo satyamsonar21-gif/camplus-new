@@ -1,5 +1,12 @@
 export * from "./formatting";
 export {
+  EDITORIAL_EASE,
+  EDITORIAL_EASE_CSS,
+  CRISP_SPRING,
+  MICRO_SPRING,
+  DURATIONS,
+} from "./motion/tokens";
+export {
   getRoleTheme,
   type RoleThemeTokens,
 } from "./theme/role-theme";
@@ -161,6 +168,7 @@ export {
   PublicUtilityShell,
 } from "./components/PublicUtilityShell";
 export {
+  EditorialHeroHeadline,
   HeroLifecyclePreview,
   HeroDashboardPreview,
   LandingFeatureCard,

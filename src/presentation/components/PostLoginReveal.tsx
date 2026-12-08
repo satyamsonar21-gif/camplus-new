@@ -126,7 +126,7 @@ export function PostLoginReveal({ role }: PostLoginRevealProps) {
         revealActive = false;
         emitRevealChange();
       }
-    }, 1300);
+    }, 550);
 
     return () => {
       window.clearTimeout(safetyTimer);
@@ -141,22 +141,14 @@ export function PostLoginReveal({ role }: PostLoginRevealProps) {
     <AnimatePresence>
       {active ? (
         <motion.div
-          key={`post-login-iris-${role}`}
+          key={`post-login-shutter-${role}`}
           aria-hidden="true"
           style={{ backgroundColor: theme.sidebarBgHex }}
-          initial={{ clipPath: "circle(150% at 44px 36px)", opacity: 1 }}
-          animate={{
-            clipPath: [
-              "circle(150% at 44px 36px)",
-              "circle(150% at 44px 36px)",
-              "circle(0% at 44px 36px)",
-            ],
-            opacity: [1, 1, 0.96],
-          }}
-          exit={{ opacity: 0, transition: { duration: 0.08 } }}
+          initial={{ clipPath: "inset(0% 0% 0% 0%)", opacity: 1 }}
+          animate={{ clipPath: "inset(0% 0% 100% 0%)", opacity: 0.98 }}
+          exit={{ opacity: 0, transition: { duration: 0.06 } }}
           transition={{
-            duration: 0.98,
-            times: [0, 0.43, 1],
+            duration: 0.28,
             ease: [0.22, 1, 0.36, 1],
           }}
           onAnimationComplete={() => {
@@ -167,7 +159,7 @@ export function PostLoginReveal({ role }: PostLoginRevealProps) {
           }}
           className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center overflow-hidden"
         >
-          {/* Soft radial ambient glow behind centered portal crest */}
+          {/* Role-tinted ambient halo behind centered portal crest */}
           <div
             aria-hidden="true"
             style={{
@@ -177,14 +169,10 @@ export function PostLoginReveal({ role }: PostLoginRevealProps) {
           />
 
           <motion.div
-            initial={{ opacity: 0, scale: 0.92 }}
-            animate={{
-              opacity: [0, 1, 1, 0],
-              scale: [0.92, 1, 1, 0.96],
-            }}
+            initial={{ opacity: 1, scale: 0.98 }}
+            animate={{ opacity: 0, scale: 1 }}
             transition={{
-              duration: 0.98,
-              times: [0, 0.24, 0.43, 0.72],
+              duration: 0.22,
               ease: [0.22, 1, 0.36, 1],
             }}
             className="relative flex flex-col items-center gap-3 text-center text-white"

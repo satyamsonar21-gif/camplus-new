@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import NumberFlow from "@number-flow/react";
 import {
   AlertBanner,
   DataTable,
@@ -33,8 +34,8 @@ export function AnalyticsDashboardPanel({
 
   const kLabel = `Suppressed (< ${summary.kAnonymityThresholdApplied})`;
 
-  function formatMetric(value: number | null): string {
-    return value === null ? kLabel : String(value);
+  function formatMetric(value: number | null): string | number {
+    return value === null ? kLabel : value;
   }
 
   async function handleExport(format: "csv" | "json") {
@@ -118,7 +119,9 @@ export function AnalyticsDashboardPanel({
             {kLabel}
           </span>
         ) : (
-          <span className="font-semibold text-slate-900">{row.count}</span>
+          <span className="font-semibold tabular-nums text-slate-900">
+            <NumberFlow value={row.count} respectMotionPreference className="tabular-nums" />
+          </span>
         ),
     },
   ];
@@ -161,14 +164,14 @@ export function AnalyticsDashboardPanel({
     summary.resolvedCount !== null && summary.closedCount !== null
       ? summary.resolvedCount + summary.closedCount
       : null;
-  const resolutionRateLabel =
+  const resolutionRatePct =
     canComputeRates && completedVisibleCount !== null
-      ? `${Math.round((completedVisibleCount / summary.totalVisibleCount!) * 100)}%`
-      : kLabel;
-  const escalationRateLabel =
+      ? Math.round((completedVisibleCount / summary.totalVisibleCount!) * 100)
+      : null;
+  const escalationRatePct =
     canComputeRates && summary.escalatedCount !== null
-      ? `${Math.round((summary.escalatedCount / summary.totalVisibleCount!) * 100)}%`
-      : kLabel;
+      ? Math.round((summary.escalatedCount / summary.totalVisibleCount!) * 100)
+      : null;
 
   return (
     <div className="space-y-6">
@@ -247,11 +250,31 @@ export function AnalyticsDashboardPanel({
             <h2 className="text-sm font-semibold text-slate-900">
               Status Cohort Breakdown &amp; Trends
             </h2>
-            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-900">
-              Completion rate: {resolutionRateLabel}
+            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-emerald-900">
+              Completion rate:{" "}
+              {resolutionRatePct !== null ? (
+                <NumberFlow
+                  value={resolutionRatePct}
+                  suffix="%"
+                  respectMotionPreference
+                  className="tabular-nums"
+                />
+              ) : (
+                kLabel
+              )}
             </span>
-            <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-900">
-              Escalation ratio: {escalationRateLabel}
+            <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-rose-900">
+              Escalation ratio:{" "}
+              {escalationRatePct !== null ? (
+                <NumberFlow
+                  value={escalationRatePct}
+                  suffix="%"
+                  respectMotionPreference
+                  className="tabular-nums"
+                />
+              ) : (
+                kLabel
+              )}
             </span>
           </div>
           <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-900">
@@ -274,8 +297,12 @@ export function AnalyticsDashboardPanel({
                       {kLabel}
                     </span>
                   ) : (
-                    <span className="font-semibold text-slate-900">
-                      {seg.count}
+                    <span className="font-semibold tabular-nums text-slate-900">
+                      <NumberFlow
+                        value={seg.count}
+                        respectMotionPreference
+                        className="tabular-nums"
+                      />
                     </span>
                   )}
                 </div>
@@ -316,8 +343,12 @@ export function AnalyticsDashboardPanel({
                 {kLabel}
               </span>
             ) : (
-              <span className="shrink-0 font-display text-base font-bold text-slate-900">
-                {row.count}
+              <span className="shrink-0 font-display text-base font-bold tabular-nums text-slate-900">
+                <NumberFlow
+                  value={row.count}
+                  respectMotionPreference
+                  className="tabular-nums"
+                />
               </span>
             )}
           </div>

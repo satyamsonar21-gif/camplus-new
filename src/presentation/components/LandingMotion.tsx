@@ -3,8 +3,36 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { CampusRole } from "@/shared/domain";
+import { CRISP_SPRING, DURATIONS, EDITORIAL_EASE } from "../motion/tokens";
 import { getRoleTheme } from "../theme/role-theme";
 import { FolderCheckIcon, LockIcon, ShieldCheckIcon } from "./Icons";
+
+export function EditorialHeroHeadline({
+  lines,
+}: {
+  readonly lines: readonly string[];
+}) {
+  return (
+    <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
+      {lines.map((line, index) => (
+        <span key={line} className="block overflow-hidden pb-[0.04em]">
+          <motion.span
+            initial={{ y: "105%" }}
+            animate={{ y: "0%" }}
+            transition={{
+              duration: DURATIONS.route,
+              delay: index * 0.06,
+              ease: EDITORIAL_EASE,
+            }}
+            className={`block ${index === lines.length - 1 ? "text-sky-200" : ""}`}
+          >
+            {line}
+          </motion.span>
+        </span>
+      ))}
+    </h1>
+  );
+}
 
 interface PreviewStage {
   readonly status: string;
@@ -63,7 +91,7 @@ export function HeroDashboardPreview() {
     <motion.div
       initial={false}
       whileHover={{ y: -2 }}
-      transition={{ type: "spring", stiffness: 320, damping: 28 }}
+      transition={CRISP_SPRING}
       className="cp-page-enter relative mx-auto w-full max-w-lg"
     >
       <div className="rounded-3xl border border-blue-100 bg-white p-5 shadow-2xl shadow-blue-950/10 sm:p-6">
@@ -233,9 +261,9 @@ export function HeroLifecyclePreview() {
 
   return (
     <motion.div
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 320, damping: 28, delay: 0.08 }}
+      initial={prefersReducedMotion ? false : { opacity: 0.9, scale: 0.992 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: DURATIONS.ui, delay: 0.06, ease: EDITORIAL_EASE }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       className="cp-dark-mesh relative overflow-hidden rounded-3xl border border-indigo-950/80 bg-gradient-to-br from-slate-950 via-indigo-950 to-indigo-900 p-6 text-white shadow-2xl sm:p-7"
@@ -365,15 +393,14 @@ export function LandingFeatureCard({
 
   return (
     <motion.article
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
-      whileInView={{ opacity: 1, y: 0 }}
+      initial={prefersReducedMotion ? false : { opacity: 0.9, scale: 0.992 }}
+      whileInView={{ opacity: 1, scale: 1 }}
       viewport={{ once: true, amount: 0.15 }}
-      whileHover={prefersReducedMotion ? undefined : { y: -3 }}
+      whileHover={prefersReducedMotion ? undefined : { y: -2 }}
       transition={{
-        type: "spring",
-        stiffness: 340,
-        damping: 28,
-        delay: Math.min(index, 4) * 0.05,
+        duration: DURATIONS.ui,
+        ease: EDITORIAL_EASE,
+        delay: Math.min(index, 4) * 0.04,
       }}
       className="cp-card-elevated relative flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 transition-colors hover:border-indigo-200 hover:shadow-lg"
     >
@@ -419,15 +446,14 @@ export function LandingWorkspaceCard({
 
   return (
     <motion.article
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
+      initial={prefersReducedMotion ? false : { opacity: 0.9, scale: 0.992 }}
+      whileInView={{ opacity: 1, scale: 1 }}
       viewport={{ once: true, amount: 0.12 }}
-      whileHover={prefersReducedMotion ? undefined : { y: -3 }}
+      whileHover={prefersReducedMotion ? undefined : { y: -2 }}
       transition={{
-        type: "spring",
-        stiffness: 340,
-        damping: 28,
-        delay: Math.min(index, 5) * 0.05,
+        duration: DURATIONS.ui,
+        ease: EDITORIAL_EASE,
+        delay: Math.min(index, 5) * 0.04,
       }}
       className={`cp-card-elevated flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-slate-50/75 p-6 transition-colors hover:bg-white hover:shadow-lg ${theme.workspaceCardBorder} ${spanClass}`}
     >
@@ -473,15 +499,14 @@ export function LandingSecurityCard({
 
   return (
     <motion.article
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
-      whileInView={{ opacity: 1, y: 0 }}
+      initial={prefersReducedMotion ? false : { opacity: 0.9, scale: 0.992 }}
+      whileInView={{ opacity: 1, scale: 1 }}
       viewport={{ once: true, amount: 0.15 }}
       whileHover={prefersReducedMotion ? undefined : { y: -2 }}
       transition={{
-        type: "spring",
-        stiffness: 340,
-        damping: 28,
-        delay: Math.min(index, 4) * 0.05,
+        duration: DURATIONS.ui,
+        ease: EDITORIAL_EASE,
+        delay: Math.min(index, 4) * 0.04,
       }}
       className="rounded-2xl border border-white/15 bg-white/5 p-5 backdrop-blur-xs transition-colors hover:border-white/25 hover:bg-white/8"
     >

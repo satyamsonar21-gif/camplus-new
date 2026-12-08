@@ -19,7 +19,8 @@
     --color-primary-hover: #172554;
     --color-indigo-accent: #4338ca;
     --color-accent: #0f766e;
-    --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   html,
@@ -63,15 +64,15 @@
   left: 0;
 }
 
-/* Institutional Portal Surface & Animation Primitives */
+/* Institutional Portal Surface & Editorial Motion Primitives */
 @keyframes cp-page-enter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: scale(0.992);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: scale(1);
   }
 }
 
@@ -158,11 +159,11 @@
 }
 
 .cp-page-enter {
-  animation: cp-page-enter 220ms var(--ease-out-expo) both;
+  animation: cp-page-enter 220ms var(--ease-editorial) both;
 }
 
 .cp-stagger-item {
-  animation: cp-page-enter 240ms var(--ease-out-expo) both;
+  animation: cp-page-enter 220ms var(--ease-editorial) both;
 }
 
 .cp-fade-in {
@@ -243,10 +244,77 @@
   background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px, 100% 100%;
 }
 
+@keyframes cp-vt-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.992);
+  }
+}
+
+@keyframes cp-vt-in {
+  from {
+    opacity: 0;
+    transform: scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+::view-transition-group(*) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::view-transition-old(root) {
+  animation: cp-vt-out 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+::view-transition-new(root) {
+  animation: cp-vt-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Breakpoint-scoped View Transition names prevent hidden desktop/mobile duplicates */
+.cp-vt-desktop {
+  view-transition-name: none;
+}
+
+.cp-vt-mobile {
+  view-transition-name: none;
+}
+
+@media (min-width: 768px) {
+  .cp-vt-desktop {
+    view-transition-name: var(--cp-vt-name, none);
+  }
+}
+
+@media (max-width: 767px) {
+  .cp-vt-mobile {
+    view-transition-name: var(--cp-vt-name, none);
+  }
+}
+
+.cp-vt-always {
+  view-transition-name: var(--cp-vt-name, none);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html,
   body {
     scroll-behavior: auto;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+    animation-duration: 0.01ms !important;
   }
 
   *,

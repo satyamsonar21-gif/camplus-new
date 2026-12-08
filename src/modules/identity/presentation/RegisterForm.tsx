@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import type { CampusRole } from "@/shared/domain";
 import { evaluatePasswordStrength } from "../domain";
 import {
@@ -10,6 +10,7 @@ import {
   ArrowRightIcon,
   AwardIcon,
   BuildingIcon,
+  CRISP_SPRING,
   CheckCircleIcon,
   CheckIcon,
   EyeIcon,
@@ -278,52 +279,62 @@ export function RegisterForm({
           </p>
         </div>
 
-        <div
-          role="group"
-          aria-label="Select Your Institutional Role"
-          className="grid grid-cols-2 gap-2.5 sm:grid-cols-5"
-        >
-          {ROLE_OPTIONS.map((opt) => {
-            const Icon = opt.Icon;
-            const selected = requestedRole === opt.role;
-            return (
-              <button
-                key={opt.role}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => setRequestedRole(opt.role)}
-                className={`relative flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
-                  selected
-                    ? "border-[#0f2d5c] bg-slate-50 ring-2 ring-[#0f2d5c]/15"
-                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70"
-                }`}
-              >
-                <div className="flex w-full items-center justify-between gap-1.5">
-                  <span
-                    className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${
-                      selected
-                        ? "bg-[#0f2d5c] text-white shadow-xs"
-                        : "bg-slate-100 text-slate-600"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </span>
+        <LayoutGroup id="register-role-selector">
+          <div
+            role="group"
+            aria-label="Select Your Institutional Role"
+            className="grid grid-cols-2 gap-2.5 sm:grid-cols-5"
+          >
+            {ROLE_OPTIONS.map((opt) => {
+              const Icon = opt.Icon;
+              const selected = requestedRole === opt.role;
+              return (
+                <button
+                  key={opt.role}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setRequestedRole(opt.role)}
+                  className={`relative flex flex-col items-start overflow-hidden rounded-xl border p-3 text-left transition-colors active:scale-[0.98] ${
+                    selected
+                      ? "border-[#0f2d5c] ring-2 ring-[#0f2d5c]/15"
+                      : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70"
+                  }`}
+                >
                   {selected ? (
-                    <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#0f2d5c] text-white">
-                      <CheckIcon className="h-2.5 w-2.5" />
-                    </span>
+                    <motion.span
+                      layoutId="register-role-card-highlight"
+                      transition={prefersReducedMotion ? { duration: 0 } : CRISP_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-xl bg-slate-50"
+                    />
                   ) : null}
-                </div>
-                <span className="mt-2.5 text-xs font-bold text-[#0f2d5c]">
-                  {opt.title}
-                </span>
-                <span className="mt-0.5 text-[11px] leading-snug text-slate-500">
-                  {opt.description}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <div className="relative z-10 flex w-full items-center justify-between gap-1.5">
+                    <span
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${
+                        selected
+                          ? "bg-[#0f2d5c] text-white shadow-xs"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    {selected ? (
+                      <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#0f2d5c] text-white">
+                        <CheckIcon className="h-2.5 w-2.5" />
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="relative z-10 mt-2.5 text-xs font-bold text-[#0f2d5c]">
+                    {opt.title}
+                  </span>
+                  <span className="relative z-10 mt-0.5 text-[11px] leading-snug text-slate-500">
+                    {opt.description}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
       </section>
 
       {/* Step 2 — Account Details Section */}

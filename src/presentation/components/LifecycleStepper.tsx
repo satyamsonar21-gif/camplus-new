@@ -1,7 +1,9 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { useId } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import type { ComplaintStatus } from "@/shared/domain";
+import { DURATIONS, EDITORIAL_EASE } from "../motion/tokens";
 import { AlertTriangleIcon, ArrowRightIcon, CheckIcon, ClockIcon, LockIcon } from "./Icons";
 
 const CANONICAL_STAGES: readonly {
@@ -78,6 +80,8 @@ export function LifecycleStepper({
   wasReopened = false,
   isOverdue = false,
 }: LifecycleStepperProps) {
+  const trackGradId = useId();
+  const prefersReducedMotion = useReducedMotion();
   const activeIdx = getMainStageIndex(status, timelineStatuses);
   const progressRatio = activeIdx / (CANONICAL_STAGES.length - 1);
   const isBranchCurrent =
@@ -139,10 +143,15 @@ export function LifecycleStepper({
               );
             })}
             {status === "Closed" ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-zinc-300 bg-zinc-100 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-900">
+              <motion.span
+                initial={prefersReducedMotion ? false : { scale: 1.06, opacity: 0.85 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ duration: DURATIONS.seal, ease: EDITORIAL_EASE }}
+                className="inline-flex items-center gap-1 rounded-full border border-zinc-300 bg-zinc-100 px-2.5 py-0.5 text-[11px] font-semibold text-zinc-900"
+              >
                 <LockIcon className="h-3 w-3 shrink-0" />
                 <span>Closed · Immutable Archive</span>
-              </span>
+              </motion.span>
             ) : null}
           </div>
         ) : null}
@@ -154,14 +163,32 @@ export function LifecycleStepper({
           aria-hidden="true"
           className="absolute left-5 right-5 top-4 h-0.5 rounded-full bg-slate-200"
         />
-        <motion.div
+        <svg
           aria-hidden="true"
-          initial={{ scaleX: progressRatio }}
-          animate={{ scaleX: progressRatio }}
-          transition={{ type: "spring", stiffness: 280, damping: 28 }}
-          style={{ originX: 0 }}
-          className="absolute left-5 right-5 top-4 h-0.5 rounded-full bg-gradient-to-r from-indigo-700 via-blue-600 to-emerald-600"
-        />
+          viewBox="0 0 100 4"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute left-5 right-5 top-[15px] h-1 w-[calc(100%-2.5rem)] overflow-visible"
+        >
+          <defs>
+            <linearGradient id={trackGradId} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#4338ca" />
+              <stop offset="50%" stopColor="#2563eb" />
+              <stop offset="100%" stopColor="#059669" />
+            </linearGradient>
+          </defs>
+          <motion.line
+            x1="0"
+            y1="2"
+            x2="100"
+            y2="2"
+            stroke={`url(#${trackGradId})`}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            initial={prefersReducedMotion ? false : { pathLength: 0 }}
+            animate={{ pathLength: progressRatio }}
+            transition={{ duration: DURATIONS.draw, ease: EDITORIAL_EASE }}
+          />
+        </svg>
 
         <ol className="relative grid grid-cols-6 gap-2">
           {CANONICAL_STAGES.map((stage, idx) => {
@@ -177,7 +204,7 @@ export function LifecycleStepper({
                 className="flex flex-col items-center text-center"
               >
                 <div className="relative flex h-8 w-8 items-center justify-center">
-                  {isActiveHighlight ? (
+                  {isActiveHighlight && !prefersReducedMotion ? (
                     <motion.span
                       aria-hidden="true"
                       animate={{ scale: [1, 1.35, 1], opacity: [0.55, 0, 0.55] }}

@@ -8,13 +8,14 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import type { CampusRole } from "@/shared/domain";
 import {
   AlertBanner,
   ArrowRightIcon,
   AwardIcon,
   BuildingIcon,
+  CRISP_SPRING,
   EyeIcon,
   EyeOffIcon,
   FolderCheckIcon,
@@ -293,36 +294,46 @@ export function LoginForm({
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
           Select Your Role
         </p>
-        <div
-          role="group"
-          aria-label="Select institutional role"
-          className="grid grid-cols-3 gap-1.5 sm:grid-cols-[1fr_1fr_1fr_1fr_1.38fr]"
-        >
-          {LOGIN_ROLE_TILES.map((tile) => {
-            const Icon = tile.Icon;
-            const active = selectedRole === tile.role;
-            return (
-              <button
-                key={tile.role}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setSelectedRole(tile.role)}
-                className={`flex flex-col items-center justify-center gap-1 rounded-lg border px-1.5 py-2 text-center transition-all ${
-                  active
-                    ? "border-[#0d4a5a] bg-[#0d4a5a] text-white shadow-sm"
-                    : "border-slate-200/90 bg-white/95 text-slate-700 hover:border-slate-300 hover:bg-white"
-                }`}
-              >
-                <Icon
-                  className={`h-3.5 w-3.5 ${active ? "text-white" : "text-slate-500"}`}
-                />
-                <span className="whitespace-nowrap text-[10.5px] font-semibold leading-tight">
-                  {tile.shortLabel}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        <LayoutGroup id="login-role-selector">
+          <div
+            role="group"
+            aria-label="Select institutional role"
+            className="grid grid-cols-3 gap-1.5 sm:grid-cols-[1fr_1fr_1fr_1fr_1.38fr]"
+          >
+            {LOGIN_ROLE_TILES.map((tile) => {
+              const Icon = tile.Icon;
+              const active = selectedRole === tile.role;
+              return (
+                <button
+                  key={tile.role}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSelectedRole(tile.role)}
+                  className={`relative flex flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border px-1.5 py-2 text-center transition-colors active:scale-[0.98] ${
+                    active
+                      ? "border-[#0d4a5a] text-white shadow-sm"
+                      : "border-slate-200/90 bg-white/95 text-slate-700 hover:border-slate-300 hover:bg-white"
+                  }`}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId="login-role-pill"
+                      transition={prefersReducedMotion ? { duration: 0 } : CRISP_SPRING}
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-lg bg-[#0d4a5a]"
+                    />
+                  ) : null}
+                  <Icon
+                    className={`relative z-10 h-3.5 w-3.5 ${active ? "text-white" : "text-slate-500"}`}
+                  />
+                  <span className="relative z-10 whitespace-nowrap text-[10.5px] font-semibold leading-tight">
+                    {tile.shortLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
       </div>
 
       {errorMessage ? (

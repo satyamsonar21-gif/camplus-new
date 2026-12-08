@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+} from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertBanner,
@@ -540,7 +547,10 @@ export function ComplaintDetailWorkspace({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="font-mono text-xs font-semibold text-indigo-800">
+              <p
+                style={{ "--cp-vt-name": `complaint-ref-${detail.id}` } as CSSProperties}
+                className="cp-vt-always inline-block font-mono text-xs font-semibold text-indigo-800"
+              >
                 {detail.trackingRef}
               </p>
               <button
@@ -578,7 +588,11 @@ export function ComplaintDetailWorkspace({
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={detail.status} />
+            <StatusBadge
+              status={detail.status}
+              className="cp-vt-always"
+              style={{ "--cp-vt-name": `complaint-status-${detail.id}` } as CSSProperties}
+            />
             <PriorityBadge priority={detail.priority} />
           </div>
         </div>

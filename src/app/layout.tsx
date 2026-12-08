@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ViewTransition } from "react";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { MotionProvider, ToastProvider } from "@/presentation";
 import "./globals.css";
@@ -45,7 +46,9 @@ export default function RootLayout({
           Skip to main content
         </a>
         <MotionProvider>
-          <ToastProvider>{children}</ToastProvider>
+          <ToastProvider>
+            <ViewTransition>{children}</ViewTransition>
+          </ToastProvider>
         </MotionProvider>
       </body>
     </html>

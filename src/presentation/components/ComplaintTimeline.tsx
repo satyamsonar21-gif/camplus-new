@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { useId, useMemo, useState } from "react";
+import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import type { ComplaintStatus } from "@/shared/domain";
 import { formatUtcToLocal } from "../formatting";
+import { CRISP_SPRING, DURATIONS, EDITORIAL_EASE } from "../motion/tokens";
 import {
   AlertTriangleIcon,
   ArrowRightIcon,
@@ -72,6 +73,7 @@ export function ComplaintTimeline({
   isStudent,
   attachmentCount = 0,
 }: ComplaintTimelineProps) {
+  const filterGroupId = useId();
   const prefersReducedMotion = useReducedMotion();
   const [filterMode, setFilterMode] = useState<TimelineFilterMode>("all");
 
@@ -106,62 +108,66 @@ export function ComplaintTimeline({
         </div>
 
         {events.length > 0 ? (
-          <div
-            role="group"
-            aria-label="Timeline filters"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            <button
-              type="button"
-              aria-pressed={filterMode === "all"}
-              onClick={() => setFilterMode("all")}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                filterMode === "all"
-                  ? "border-indigo-900 bg-indigo-900 text-white"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
+          <LayoutGroup id={`timeline-filter-tabs-${filterGroupId}`}>
+            <div
+              role="group"
+              aria-label="Timeline filters"
+              className="flex flex-wrap items-center gap-1.5"
             >
-              All ({events.length})
-            </button>
-            <button
-              type="button"
-              aria-pressed={filterMode === "transitions"}
-              onClick={() => setFilterMode("transitions")}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                filterMode === "transitions"
-                  ? "border-indigo-900 bg-indigo-900 text-white"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              Transitions
-            </button>
-            <button
-              type="button"
-              aria-pressed={filterMode === "communications"}
-              onClick={() => setFilterMode("communications")}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                filterMode === "communications"
-                  ? "border-indigo-900 bg-indigo-900 text-white"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              Clarifications &amp; Disputes
-            </button>
-            {!isStudent ? (
-              <button
-                type="button"
-                aria-pressed={filterMode === "internal"}
-                onClick={() => setFilterMode("internal")}
-                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  filterMode === "internal"
-                    ? "border-amber-700 bg-amber-700 text-white"
-                    : "border-amber-200 bg-amber-50/80 text-amber-950 hover:bg-amber-100/70"
-                }`}
-              >
-                Confidential Notes
-              </button>
-            ) : null}
-          </div>
+              {(
+                [
+                  { id: "all", label: `All (${events.length})`, tone: "indigo" },
+                  { id: "transitions", label: "Transitions", tone: "indigo" },
+                  {
+                    id: "communications",
+                    label: "Clarifications & Disputes",
+                    tone: "indigo",
+                  },
+                  ...(!isStudent
+                    ? [
+                        {
+                          id: "internal" as const,
+                          label: "Confidential Notes",
+                          tone: "amber",
+                        },
+                      ]
+                    : []),
+                ] as const
+              ).map((tab) => {
+                const active = filterMode === tab.id;
+                const activeBg =
+                  tab.tone === "amber" ? "bg-amber-700" : "bg-indigo-900";
+                const borderColor =
+                  tab.tone === "amber"
+                    ? active
+                      ? "border-amber-700 text-white"
+                      : "border-amber-200 bg-amber-50/80 text-amber-950 hover:bg-amber-100/70"
+                    : active
+                      ? "border-indigo-900 text-white"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50";
+
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setFilterMode(tab.id)}
+                    className={`relative overflow-hidden rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors active:scale-[0.98] ${borderColor}`}
+                  >
+                    {active ? (
+                      <motion.span
+                        layoutId="timeline-filter-pill"
+                        transition={prefersReducedMotion ? { duration: 0 } : CRISP_SPRING}
+                        aria-hidden="true"
+                        className={`absolute inset-0 rounded-full ${activeBg}`}
+                      />
+                    ) : null}
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </LayoutGroup>
         ) : null}
       </div>
 
@@ -224,13 +230,12 @@ export function ComplaintTimeline({
             return (
               <motion.li
                 key={event.id}
-                initial={prefersReducedMotion ? false : { opacity: 0, x: -6 }}
+                initial={prefersReducedMotion ? false : { opacity: 0.88, x: -4 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{
-                  type: "spring",
-                  stiffness: 340,
-                  damping: 30,
-                  delay: Math.min(idx, 8) * 0.035,
+                  duration: DURATIONS.ui,
+                  ease: EDITORIAL_EASE,
+                  delay: Math.min(idx, 8) * 0.03,
                 }}
                 className={`relative rounded-xl border px-4 py-3.5 text-sm transition-colors ${cardBorder}`}
               >

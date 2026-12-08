@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  ViewTransition,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import type { CampusRole } from "@/shared/domain";
 import {
@@ -10,6 +16,7 @@ import {
   getRoleDisplayName,
   getRoleHomePath,
 } from "../formatting";
+import { CRISP_SPRING } from "../motion/tokens";
 import { getRoleTheme } from "../theme/role-theme";
 import { AlertBanner, extractSafeApiError } from "./AlertBanner";
 import { Breadcrumbs } from "./Breadcrumbs";
@@ -153,7 +160,7 @@ function SidebarNavList({
               href={item.href}
               prefetch={true}
               onClick={() => onNavigate(item.href)}
-              className={`group relative flex items-center justify-between gap-2 overflow-hidden rounded-xl px-3.5 py-2.5 text-[13px] font-medium transition-colors duration-150 ${
+              className={`group relative flex items-center justify-between gap-2 overflow-hidden rounded-xl px-3.5 py-2.5 text-[13px] font-medium transition-all duration-150 active:scale-[0.98] ${
                 active
                   ? "text-white"
                   : "text-white/75 hover:bg-white/10 hover:text-white"
@@ -163,11 +170,7 @@ function SidebarNavList({
               {active ? (
                 <motion.span
                   layoutId="active-role-nav-pill"
-                  transition={
-                    prefersReducedMotion
-                      ? { duration: 0 }
-                      : { type: "spring", stiffness: 380, damping: 32 }
-                  }
+                  transition={prefersReducedMotion ? { duration: 0 } : CRISP_SPRING}
                   aria-hidden="true"
                   style={{ backgroundColor: themeActiveHex }}
                   className="absolute inset-0 rounded-xl shadow-sm"
@@ -770,7 +773,7 @@ export function AppShell({
             />
           ) : null}
           <Breadcrumbs />
-          {children}
+          <ViewTransition>{children}</ViewTransition>
         </main>
       </div>
     </div>

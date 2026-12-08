@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { animate, motion, useReducedMotion } from "framer-motion";
+import type { ReactNode } from "react";
+import NumberFlow from "@number-flow/react";
+import { motion, useReducedMotion } from "framer-motion";
 import type { CampusRole } from "@/shared/domain";
+import { DURATIONS, EDITORIAL_EASE } from "../motion/tokens";
 import { getRoleTheme } from "../theme/role-theme";
-import { isPostLoginRevealActive, usePostLoginActive } from "./PostLoginReveal";
+import { usePostLoginActive } from "./PostLoginReveal";
 
 export type KpiTone = "default" | "accent" | "warning" | "danger";
 
@@ -65,31 +67,11 @@ export function KpiCard({
   staggerIndex,
 }: KpiCardProps) {
   const prefersReducedMotion = useReducedMotion();
-  const postLoginDelay = usePostLoginActive() ? 0.38 : 0;
+  const postLoginDelay = usePostLoginActive() ? 0.18 : 0;
   const isNumeric = typeof value === "number" && Number.isFinite(value);
-  const targetNum = isNumeric ? value : 0;
-  const [animatedNum, setAnimatedNum] = useState<number>(targetNum);
 
   const delaySec =
-    typeof staggerIndex === "number" ? Math.min(staggerIndex, 6) * 0.05 : 0;
-
-  useEffect(() => {
-    if (!isNumeric || prefersReducedMotion || targetNum <= 0) {
-      return;
-    }
-    const mountDelay = isPostLoginRevealActive() ? 0.38 : 0;
-    const controls = animate(0, targetNum, {
-      duration: 0.65,
-      delay: mountDelay + delaySec * 0.5,
-      ease: [0.22, 1, 0.36, 1],
-      onUpdate: (latest) => {
-        setAnimatedNum(Math.round(latest));
-      },
-    });
-    return () => {
-      controls.stop();
-    };
-  }, [isNumeric, targetNum, prefersReducedMotion, delaySec]);
+    typeof staggerIndex === "number" ? Math.min(staggerIndex, 6) * 0.04 : 0;
 
   const roleTheme = roleAccent ? getRoleTheme(roleAccent) : null;
   const baseStyles = TONE_CLASSES[tone];
@@ -105,13 +87,12 @@ export function KpiCard({
   return (
     <motion.section
       aria-label={label}
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={prefersReducedMotion ? undefined : { y: -2 }}
+      initial={prefersReducedMotion ? false : { opacity: 0.9, scale: 0.992 }}
+      animate={{ opacity: 1, scale: 1 }}
+      whileHover={prefersReducedMotion ? undefined : { y: -1 }}
       transition={{
-        type: "spring",
-        stiffness: 360,
-        damping: 30,
+        duration: DURATIONS.ui,
+        ease: EDITORIAL_EASE,
         delay: postLoginDelay + delaySec,
       }}
       className={`cp-card-elevated relative overflow-hidden rounded-2xl border p-4 transition-colors duration-200 hover:shadow-lg ${cardClass}`}
@@ -141,12 +122,16 @@ export function KpiCard({
           ) : null}
         </div>
       </div>
-      <p className="font-display mt-2.5 text-2xl font-bold tracking-tight text-slate-900">
-        {isNumeric
-          ? prefersReducedMotion || targetNum <= 0
-            ? targetNum
-            : animatedNum
-          : value}
+      <p className="font-display mt-2.5 text-2xl font-bold tracking-tight tabular-nums text-slate-900">
+        {isNumeric ? (
+          <NumberFlow
+            value={value}
+            respectMotionPreference
+            className="tabular-nums"
+          />
+        ) : (
+          value
+        )}
       </p>
       {subtitle ? (
         <p className="mt-1 text-xs text-slate-600">{subtitle}</p>
