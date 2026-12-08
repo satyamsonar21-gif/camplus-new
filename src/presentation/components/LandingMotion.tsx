@@ -1,11 +1,31 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import Link from "next/link";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  AnimatePresence,
+  motion,
+  useMotionValueEvent,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from "framer-motion";
 import type { CampusRole } from "@/shared/domain";
 import { CRISP_SPRING, DURATIONS, EDITORIAL_EASE } from "../motion/tokens";
 import { getRoleTheme } from "../theme/role-theme";
-import { FolderCheckIcon, LockIcon, ShieldCheckIcon } from "./Icons";
+import {
+  ArrowRightIcon,
+  BarChartIcon,
+  BuildingIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  FileTextIcon,
+  FolderCheckIcon,
+  GraduationCapIcon,
+  LockIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+} from "./Icons";
 
 export function EditorialHeroHeadline({
   lines,
@@ -16,18 +36,12 @@ export function EditorialHeroHeadline({
     <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-[3.5rem] lg:leading-[1.08]">
       {lines.map((line, index) => (
         <span key={line} className="block overflow-hidden pb-[0.04em]">
-          <motion.span
-            initial={{ y: "105%" }}
-            animate={{ y: "0%" }}
-            transition={{
-              duration: DURATIONS.route,
-              delay: index * 0.06,
-              ease: EDITORIAL_EASE,
-            }}
-            className={`block ${index === lines.length - 1 ? "text-sky-200" : ""}`}
+          <span
+            style={{ animationDelay: `${index * 0.06}s` }}
+            className={`cp-headline-line${index === lines.length - 1 ? " text-sky-200" : ""}`}
           >
             {line}
-          </motion.span>
+          </span>
         </span>
       ))}
     </h1>
@@ -520,5 +534,289 @@ export function LandingSecurityCard({
         {detail}
       </p>
     </motion.article>
+  );
+}
+
+export function HeroResolutionSparkline() {
+  const gradId = useId();
+  const prefersReducedMotion = useReducedMotion();
+
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 80 34"
+      className="h-9 w-20 shrink-0"
+      fill="none"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      <motion.path
+        d="M4 26 L18 22 L31 24 L46 14 L58 17 L74 6 L74 32 L4 32 Z"
+        fill={`url(#${gradId})`}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={
+          prefersReducedMotion
+            ? { duration: 0 }
+            : { duration: DURATIONS.draw, ease: EDITORIAL_EASE }
+        }
+      />
+      <motion.path
+        d="M4 26 L18 22 L31 24 L46 14 L58 17 L74 6"
+        stroke="#0284c7"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        initial={{ pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={
+          prefersReducedMotion
+            ? { duration: 0 }
+            : { duration: DURATIONS.draw, ease: EDITORIAL_EASE }
+        }
+      />
+      <motion.circle
+        cx="74"
+        cy="6"
+        r="3.5"
+        fill="#165b59"
+        initial={{ opacity: 0, scale: 0.75 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={
+          prefersReducedMotion
+            ? { duration: 0 }
+            : {
+                duration: DURATIONS.seal,
+                delay: DURATIONS.draw * 0.7,
+                ease: EDITORIAL_EASE,
+              }
+        }
+      />
+    </svg>
+  );
+}
+
+export interface HowItWorksStepItem {
+  readonly step: string;
+  readonly title: string;
+  readonly description: string;
+  readonly icon: "submit" | "review" | "investigate" | "resolve";
+}
+
+function HowItWorksStepIcon({
+  kind,
+}: {
+  readonly kind: HowItWorksStepItem["icon"];
+}) {
+  if (kind === "submit") return <FileTextIcon className="h-5 w-5" />;
+  if (kind === "review") return <FolderCheckIcon className="h-5 w-5" />;
+  if (kind === "investigate") return <SearchIcon className="h-5 w-5" />;
+  return <CheckCircleIcon className="h-5 w-5" />;
+}
+
+const HOW_IT_WORKS_THRESHOLDS = [0.05, 0.32, 0.58, 0.82] as const;
+
+export function LandingHowItWorksSection({
+  steps,
+}: {
+  readonly steps: readonly HowItWorksStepItem[];
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const [reachedCount, setReachedCount] = useState(0);
+
+  const { scrollYProgress } = useScroll({
+    target: containerRef,
+    offset: ["start start", "end end"],
+  });
+  const railScaleX = useTransform(scrollYProgress, [0.05, 0.85], [0, 1]);
+
+  useMotionValueEvent(scrollYProgress, "change", (latest) => {
+    if (prefersReducedMotion) return;
+    let next = 0;
+    for (let i = 0; i < HOW_IT_WORKS_THRESHOLDS.length; i++) {
+      if (latest >= HOW_IT_WORKS_THRESHOLDS[i]!) {
+        next = i + 1;
+      }
+    }
+    setReachedCount((prev) => (prev === next ? prev : next));
+  });
+
+  return (
+    <div ref={containerRef} className="lg:h-[200vh]">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-center lg:px-8 lg:pb-10 lg:pt-20">
+        <div className="mx-auto max-w-2xl text-center">
+          <h2 className="text-3xl font-extrabold tracking-tight text-[#0f2d5c] sm:text-4xl">
+            How It Works
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+            Every grievance follows an accountable Student to Faculty, HOD, and
+            Director escalation workflow.
+          </p>
+        </div>
+
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {steps.map((item, idx) => {
+            const reached = !prefersReducedMotion && reachedCount >= idx + 1;
+            const isFinalStep = idx === steps.length - 1;
+
+            return (
+              <motion.div
+                key={item.step}
+                initial={{ opacity: 0.9 }}
+                whileInView={{ opacity: 1 }}
+                animate={prefersReducedMotion ? { opacity: 1 } : undefined}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={
+                  prefersReducedMotion
+                    ? { duration: 0 }
+                    : {
+                        duration: DURATIONS.ui,
+                        ease: EDITORIAL_EASE,
+                        delay: Math.min(idx, 3) * 0.04,
+                      }
+                }
+                className={`flex flex-col rounded-2xl border bg-white p-6 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+                  reached
+                    ? "border-slate-200/80 lg:border-amber-400 lg:ring-2 lg:ring-amber-200/60"
+                    : "border-slate-200/80"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-colors duration-200 ${
+                      reached
+                        ? "border-amber-100 bg-amber-50 text-amber-600 lg:border-amber-300 lg:bg-amber-100 lg:text-amber-700"
+                        : "border-amber-100 bg-amber-50 text-amber-600"
+                    }`}
+                  >
+                    <HowItWorksStepIcon kind={item.icon} />
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {isFinalStep ? (
+                      <motion.span
+                        aria-hidden="true"
+                        initial={{ scale: 1.3 }}
+                        whileInView={{ scale: 1 }}
+                        animate={prefersReducedMotion ? { scale: 1 } : undefined}
+                        viewport={{ once: true, amount: 0.4 }}
+                        transition={
+                          prefersReducedMotion
+                            ? { duration: 0 }
+                            : { duration: DURATIONS.seal, ease: EDITORIAL_EASE }
+                        }
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-emerald-500/75 bg-emerald-50 text-emerald-700"
+                      >
+                        <CheckIcon className="h-3.5 w-3.5" />
+                      </motion.span>
+                    ) : null}
+                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold tracking-wide text-amber-700">
+                      {item.step}
+                    </span>
+                  </div>
+                </div>
+                <h3 className="mt-5 text-base font-bold text-[#0f2d5c]">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                  {item.description}
+                </p>
+              </motion.div>
+            );
+          })}
+        </div>
+
+        {/* Desktop horizontal scroll progress rail under the 4 cards */}
+        <div aria-hidden="true" className="mt-7 hidden lg:block">
+          <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+            <motion.div
+              style={{
+                scaleX: prefersReducedMotion ? 1 : railScaleX,
+                transformOrigin: "left center",
+              }}
+              className="h-full w-full rounded-full bg-gradient-to-r from-amber-500 via-teal-600 to-[#0f2d5c]"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export interface RoleFeatureCardItem {
+  readonly title: string;
+  readonly description: string;
+  readonly badgeClass: string;
+  readonly href: string;
+  readonly cta: string;
+  readonly icon: "portal" | "hod" | "leadership" | "security";
+}
+
+function RoleFeatureCardIcon({
+  kind,
+}: {
+  readonly kind: RoleFeatureCardItem["icon"];
+}) {
+  if (kind === "portal") return <GraduationCapIcon className="h-5 w-5" />;
+  if (kind === "hod") return <BuildingIcon className="h-5 w-5" />;
+  if (kind === "leadership") return <BarChartIcon className="h-5 w-5" />;
+  return <LockIcon className="h-5 w-5" />;
+}
+
+export function LandingRoleFeatureGrid({
+  cards,
+}: {
+  readonly cards: readonly RoleFeatureCardItem[];
+}) {
+  const prefersReducedMotion = useReducedMotion();
+
+  return (
+    <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      {cards.map((card, index) => (
+        <motion.div
+          key={card.title}
+          initial={{ opacity: 0.9, scale: 0.992 }}
+          whileInView={{ opacity: 1, scale: 1 }}
+          animate={prefersReducedMotion ? { opacity: 1, scale: 1 } : undefined}
+          viewport={{ once: true, amount: 0.15 }}
+          whileHover={prefersReducedMotion ? undefined : { y: -2 }}
+          transition={
+            prefersReducedMotion
+              ? { duration: 0 }
+              : {
+                  duration: DURATIONS.ui,
+                  ease: EDITORIAL_EASE,
+                  delay: Math.min(index, 3) * 0.04,
+                }
+          }
+          className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition-shadow hover:shadow-md"
+        >
+          <div>
+            <span
+              className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border ${card.badgeClass}`}
+            >
+              <RoleFeatureCardIcon kind={card.icon} />
+            </span>
+            <h3 className="mt-5 text-base font-bold text-[#0f2d5c]">
+              {card.title}
+            </h3>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              {card.description}
+            </p>
+          </div>
+          <Link
+            href={card.href}
+            className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-[#165b59] transition-colors hover:text-[#0f2d5c]"
+          >
+            <span>{card.cta}</span>
+            <ArrowRightIcon className="h-3.5 w-3.5" />
+          </Link>
+        </motion.div>
+      ))}
+    </div>
   );
 }

@@ -96,7 +96,13 @@ vi.mock("next/link", () => ({
   }: {
     href: string;
     children: React.ReactNode;
-  }) => React.createElement("a", { href, ...props }, children),
+    prefetch?: boolean;
+    [key: string]: unknown;
+  }) => {
+    const anchorProps = { ...props };
+    delete anchorProps.prefetch;
+    return React.createElement("a", { href, ...anchorProps }, children);
+  },
 }));
 
 function makeActor(

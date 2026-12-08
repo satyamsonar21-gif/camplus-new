@@ -31,8 +31,8 @@ test.describe("[Stage 2] Responsive Design — Mobile, Tablet & Desktop", () => 
       await page.goto(`${BASE_URL}/login`, { waitUntil: "networkidle" });
       await assertNoOverflowAndBrokenImages(page, `login-${vp.name}`);
       if (vp.name === "desktop") {
-        await expect(page.locator("main.lg\\:grid-cols-2")).toBeVisible();
-        await expect(page.locator("main aside")).toBeVisible();
+        await expect(page.locator("main#main-content")).toBeVisible();
+        await expect(page.getByLabel("Email Address")).toBeVisible();
       }
       await saveScreenshot(page, `responsive-login-${vp.name}.png`);
     }

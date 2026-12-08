@@ -1,5 +1,7 @@
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { CSSProperties } from "react";
 import { ApplicationError } from "@/shared/application";
 import { isProductionEnvironment } from "@/shared/config/env";
 import { DomainError } from "@/shared/domain";
@@ -8,18 +10,13 @@ import { hasSupabaseAuthSessionCookie } from "./_lib/session-cookie";
 import {
   ArrowRightIcon,
   AwardIcon,
-  BarChartIcon,
-  BuildingIcon,
-  CheckCircleIcon,
   EditorialHeroHeadline,
-  FileTextIcon,
-  FolderCheckIcon,
-  GraduationCapIcon,
   HelpCircleIcon,
-  LockIcon,
+  HeroResolutionSparkline,
+  LandingHowItWorksSection,
+  LandingRoleFeatureGrid,
   MailIcon,
   PublicLandingMobileNav,
-  SearchIcon,
   ShieldCheckIcon,
   TrendingUpIcon,
   UsersIcon,
@@ -98,24 +95,6 @@ const ROLE_FEATURES = [
   },
 ];
 
-function StepIcon({ kind }: { kind: "submit" | "review" | "investigate" | "resolve" }) {
-  if (kind === "submit") return <FileTextIcon className="h-5 w-5" />;
-  if (kind === "review") return <FolderCheckIcon className="h-5 w-5" />;
-  if (kind === "investigate") return <SearchIcon className="h-5 w-5" />;
-  return <CheckCircleIcon className="h-5 w-5" />;
-}
-
-function FeatureCardIcon({
-  kind,
-}: {
-  kind: "portal" | "hod" | "leadership" | "security";
-}) {
-  if (kind === "portal") return <GraduationCapIcon className="h-5 w-5" />;
-  if (kind === "hod") return <BuildingIcon className="h-5 w-5" />;
-  if (kind === "leadership") return <BarChartIcon className="h-5 w-5" />;
-  return <LockIcon className="h-5 w-5" />;
-}
-
 export default async function HomePage() {
   let redirectTarget: string | null = null;
 
@@ -189,6 +168,12 @@ export default async function HomePage() {
               Features
             </a>
             <a
+              href="#how-it-works"
+              className="transition-colors hover:text-[#0f2d5c]"
+            >
+              How It Works
+            </a>
+            <a
               href="#campus"
               className="transition-colors hover:text-[#0f2d5c]"
             >
@@ -228,18 +213,20 @@ export default async function HomePage() {
         </div>
       </header>
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         {/* Full-Width Photo Hero */}
         <section
           id="campus"
           className="relative min-h-[520px] overflow-hidden bg-[#0f2d5c] lg:min-h-[590px]"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <Image
             src="/images/rcpit-campus-hero.png"
             alt="R. C. Patel Institute of Technology, Shirpur main academic building and front lawn"
-            fetchPriority="high"
-            className="absolute inset-0 h-full w-full object-cover object-center"
+            fill
+            priority
+            sizes="100vw"
+            quality={75}
+            className="object-cover object-center"
           />
 
           {/* Directional Gradient Scrim for crisp foreground typography */}
@@ -265,7 +252,8 @@ export default async function HomePage() {
               <div className="mt-8 flex flex-wrap items-center gap-3.5">
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#165b59] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-slate-950/30 transition-all hover:bg-[#114a48] focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                  style={{ "--cp-vt-name": "cp-login-entry" } as CSSProperties}
+                  className="cp-vt-always inline-flex items-center gap-2 rounded-xl bg-[#165b59] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-slate-950/30 transition-all hover:bg-[#114a48] focus:outline-none focus:ring-2 focus:ring-emerald-300"
                 >
                   <span>Submit a Complaint</span>
                   <ArrowRightIcon className="h-4 w-4" />
@@ -290,31 +278,7 @@ export default async function HomePage() {
                     Avg. Resolution
                   </p>
                 </div>
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 80 34"
-                  className="h-9 w-20 shrink-0"
-                  fill="none"
-                >
-                  <defs>
-                    <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.28" />
-                      <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0.02" />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d="M4 26 L18 22 L31 24 L46 14 L58 17 L74 6 L74 32 L4 32 Z"
-                    fill="url(#sparkFill)"
-                  />
-                  <path
-                    d="M4 26 L18 22 L31 24 L46 14 L58 17 L74 6"
-                    stroke="#0284c7"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <circle cx="74" cy="6" r="3.5" fill="#165b59" />
-                </svg>
+                <HeroResolutionSparkline />
               </div>
             </div>
           </div>
@@ -384,42 +348,11 @@ export default async function HomePage() {
         </section>
 
         {/* How It Works (4-Card Process Grid) */}
-        <section id="how-it-works" className="bg-[#f3f5f8] pb-14 pt-16 sm:pt-20">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-            <div className="mx-auto max-w-2xl text-center">
-              <h2 className="text-3xl font-extrabold tracking-tight text-[#0f2d5c] sm:text-4xl">
-                How It Works
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-                Every grievance follows an accountable Student to Faculty, HOD, and
-                Director escalation workflow.
-              </p>
-            </div>
-
-            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {HOW_IT_WORKS_STEPS.map((item) => (
-                <div
-                  key={item.step}
-                  className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-amber-100 bg-amber-50 text-amber-600">
-                      <StepIcon kind={item.icon} />
-                    </span>
-                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold tracking-wide text-amber-700">
-                      {item.step}
-                    </span>
-                  </div>
-                  <h3 className="mt-5 text-base font-bold text-[#0f2d5c]">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                    {item.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
+        <section
+          id="how-it-works"
+          className="bg-[#f3f5f8] pb-14 pt-16 sm:pt-20 lg:pb-0 lg:pt-0"
+        >
+          <LandingHowItWorksSection steps={HOW_IT_WORKS_STEPS} />
         </section>
 
         {/* Designed for Every Role / Features */}
@@ -440,35 +373,7 @@ export default async function HomePage() {
               </span>
             </div>
 
-            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {ROLE_FEATURES.map((card) => (
-                <div
-                  key={card.title}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
-                >
-                  <div>
-                    <span
-                      className={`inline-flex h-11 w-11 items-center justify-center rounded-xl border ${card.badgeClass}`}
-                    >
-                      <FeatureCardIcon kind={card.icon} />
-                    </span>
-                    <h3 className="mt-5 text-base font-bold text-[#0f2d5c]">
-                      {card.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                      {card.description}
-                    </p>
-                  </div>
-                  <Link
-                    href={card.href}
-                    className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-[#165b59] transition-colors hover:text-[#0f2d5c]"
-                  >
-                    <span>{card.cta}</span>
-                    <ArrowRightIcon className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              ))}
-            </div>
+            <LandingRoleFeatureGrid cards={ROLE_FEATURES} />
           </div>
         </section>
       </main>
