@@ -1,11 +1,26 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  AnimatePresence,
+  motion,
+  useMotionValueEvent,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from "framer-motion";
 import type { CampusRole } from "@/shared/domain";
 import { CRISP_SPRING, DURATIONS, EDITORIAL_EASE } from "../motion/tokens";
 import { getRoleTheme } from "../theme/role-theme";
-import { FolderCheckIcon, LockIcon, ShieldCheckIcon } from "./Icons";
+import {
+  CheckCircleIcon,
+  CheckIcon,
+  FileTextIcon,
+  FolderCheckIcon,
+  LockIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+} from "./Icons";
 
 export function EditorialHeroHeadline({
   lines,
@@ -583,5 +598,152 @@ export function HeroResolutionSparkline() {
         }
       />
     </svg>
+  );
+}
+
+export interface HowItWorksStepItem {
+  readonly step: string;
+  readonly title: string;
+  readonly description: string;
+  readonly icon: "submit" | "review" | "investigate" | "resolve";
+}
+
+function HowItWorksStepIcon({
+  kind,
+}: {
+  readonly kind: HowItWorksStepItem["icon"];
+}) {
+  if (kind === "submit") return <FileTextIcon className="h-5 w-5" />;
+  if (kind === "review") return <FolderCheckIcon className="h-5 w-5" />;
+  if (kind === "investigate") return <SearchIcon className="h-5 w-5" />;
+  return <CheckCircleIcon className="h-5 w-5" />;
+}
+
+const HOW_IT_WORKS_THRESHOLDS = [0.05, 0.32, 0.58, 0.82] as const;
+
+export function LandingHowItWorksSection({
+  steps,
+}: {
+  readonly steps: readonly HowItWorksStepItem[];
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const [reachedCount, setReachedCount] = useState(0);
+
+  const { scrollYProgress } = useScroll({
+    target: containerRef,
+    offset: ["start start", "end end"],
+  });
+  const railScaleX = useTransform(scrollYProgress, [0.05, 0.85], [0, 1]);
+
+  useMotionValueEvent(scrollYProgress, "change", (latest) => {
+    if (prefersReducedMotion) return;
+    let next = 0;
+    for (let i = 0; i < HOW_IT_WORKS_THRESHOLDS.length; i++) {
+      if (latest >= HOW_IT_WORKS_THRESHOLDS[i]!) {
+        next = i + 1;
+      }
+    }
+    setReachedCount((prev) => (prev === next ? prev : next));
+  });
+
+  return (
+    <div ref={containerRef} className="lg:h-[200vh]">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-center lg:px-8 lg:pb-10 lg:pt-20">
+        <div className="mx-auto max-w-2xl text-center">
+          <h2 className="text-3xl font-extrabold tracking-tight text-[#0f2d5c] sm:text-4xl">
+            How It Works
+          </h2>
+          <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+            Every grievance follows an accountable Student to Faculty, HOD, and
+            Director escalation workflow.
+          </p>
+        </div>
+
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {steps.map((item, idx) => {
+            const reached = !prefersReducedMotion && reachedCount >= idx + 1;
+            const isFinalStep = idx === steps.length - 1;
+
+            return (
+              <motion.div
+                key={item.step}
+                initial={{ opacity: 0.9 }}
+                whileInView={{ opacity: 1 }}
+                animate={prefersReducedMotion ? { opacity: 1 } : undefined}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={
+                  prefersReducedMotion
+                    ? { duration: 0 }
+                    : {
+                        duration: DURATIONS.ui,
+                        ease: EDITORIAL_EASE,
+                        delay: Math.min(idx, 3) * 0.04,
+                      }
+                }
+                className={`flex flex-col rounded-2xl border bg-white p-6 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+                  reached
+                    ? "border-slate-200/80 lg:border-amber-400 lg:ring-2 lg:ring-amber-200/60"
+                    : "border-slate-200/80"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-colors duration-200 ${
+                      reached
+                        ? "border-amber-100 bg-amber-50 text-amber-600 lg:border-amber-300 lg:bg-amber-100 lg:text-amber-700"
+                        : "border-amber-100 bg-amber-50 text-amber-600"
+                    }`}
+                  >
+                    <HowItWorksStepIcon kind={item.icon} />
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {isFinalStep ? (
+                      <motion.span
+                        aria-hidden="true"
+                        initial={{ scale: 1.3 }}
+                        whileInView={{ scale: 1 }}
+                        animate={prefersReducedMotion ? { scale: 1 } : undefined}
+                        viewport={{ once: true, amount: 0.4 }}
+                        transition={
+                          prefersReducedMotion
+                            ? { duration: 0 }
+                            : { duration: DURATIONS.seal, ease: EDITORIAL_EASE }
+                        }
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-emerald-500/75 bg-emerald-50 text-emerald-700"
+                      >
+                        <CheckIcon className="h-3.5 w-3.5" />
+                      </motion.span>
+                    ) : null}
+                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold tracking-wide text-amber-700">
+                      {item.step}
+                    </span>
+                  </div>
+                </div>
+                <h3 className="mt-5 text-base font-bold text-[#0f2d5c]">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                  {item.description}
+                </p>
+              </motion.div>
+            );
+          })}
+        </div>
+
+        {/* Desktop horizontal scroll progress rail under the 4 cards */}
+        <div aria-hidden="true" className="mt-7 hidden lg:block">
+          <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+            <motion.div
+              style={{
+                scaleX: prefersReducedMotion ? 1 : railScaleX,
+                transformOrigin: "left center",
+              }}
+              className="h-full w-full rounded-full bg-gradient-to-r from-amber-500 via-teal-600 to-[#0f2d5c]"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

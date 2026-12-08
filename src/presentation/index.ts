@@ -173,6 +173,8 @@ export {
   HeroLifecyclePreview,
   HeroDashboardPreview,
   LandingFeatureCard,
+  LandingHowItWorksSection,
   LandingWorkspaceCard,
   LandingSecurityCard,
+  type HowItWorksStepItem,
 } from "./components/LandingMotion";

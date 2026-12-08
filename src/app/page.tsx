@@ -10,17 +10,14 @@ import {
   AwardIcon,
   BarChartIcon,
   BuildingIcon,
-  CheckCircleIcon,
   EditorialHeroHeadline,
-  FileTextIcon,
-  FolderCheckIcon,
   GraduationCapIcon,
   HelpCircleIcon,
   HeroResolutionSparkline,
+  LandingHowItWorksSection,
   LockIcon,
   MailIcon,
   PublicLandingMobileNav,
-  SearchIcon,
   ShieldCheckIcon,
   TrendingUpIcon,
   UsersIcon,
@@ -98,13 +95,6 @@ const ROLE_FEATURES = [
     icon: "security" as const,
   },
 ];
-
-function StepIcon({ kind }: { kind: "submit" | "review" | "investigate" | "resolve" }) {
-  if (kind === "submit") return <FileTextIcon className="h-5 w-5" />;
-  if (kind === "review") return <FolderCheckIcon className="h-5 w-5" />;
-  if (kind === "investigate") return <SearchIcon className="h-5 w-5" />;
-  return <CheckCircleIcon className="h-5 w-5" />;
-}
 
 function FeatureCardIcon({
   kind,
@@ -361,42 +351,11 @@ export default async function HomePage() {
         </section>
 
         {/* How It Works (4-Card Process Grid) */}
-        <section id="how-it-works" className="bg-[#f3f5f8] pb-14 pt-16 sm:pt-20">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-            <div className="mx-auto max-w-2xl text-center">
-              <h2 className="text-3xl font-extrabold tracking-tight text-[#0f2d5c] sm:text-4xl">
-                How It Works
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-                Every grievance follows an accountable Student to Faculty, HOD, and
-                Director escalation workflow.
-              </p>
-            </div>
-
-            <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {HOW_IT_WORKS_STEPS.map((item) => (
-                <div
-                  key={item.step}
-                  className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-amber-100 bg-amber-50 text-amber-600">
-                      <StepIcon kind={item.icon} />
-                    </span>
-                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold tracking-wide text-amber-700">
-                      {item.step}
-                    </span>
-                  </div>
-                  <h3 className="mt-5 text-base font-bold text-[#0f2d5c]">
-                    {item.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                    {item.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
+        <section
+          id="how-it-works"
+          className="bg-[#f3f5f8] pb-14 pt-16 sm:pt-20 lg:pb-0 lg:pt-0"
+        >
+          <LandingHowItWorksSection steps={HOW_IT_WORKS_STEPS} />
         </section>
 
         {/* Designed for Every Role / Features */}
