@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { CSSProperties } from "react";
@@ -218,12 +219,14 @@ export default async function HomePage() {
           id="campus"
           className="relative min-h-[520px] overflow-hidden bg-[#0f2d5c] lg:min-h-[590px]"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <Image
             src="/images/rcpit-campus-hero.png"
             alt="R. C. Patel Institute of Technology, Shirpur main academic building and front lawn"
-            fetchPriority="high"
-            className="absolute inset-0 h-full w-full object-cover object-center"
+            fill
+            priority
+            sizes="100vw"
+            quality={75}
+            className="object-cover object-center"
           />
 
           {/* Directional Gradient Scrim for crisp foreground typography */}

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { CSSProperties } from "react";
@@ -73,12 +74,14 @@ export default async function LoginPage({
       className="relative min-h-screen overflow-hidden bg-[#0f2d5c]"
     >
       {/* Full-Viewport Campus Colonnade Backdrop */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <Image
         src="/images/rcpit-campus-login.png"
         alt="R. C. Patel Institute of Technology, Shirpur main entrance colonnade"
-        fetchPriority="high"
-        className="absolute inset-0 h-full w-full object-cover object-center"
+        fill
+        priority
+        sizes="100vw"
+        quality={75}
+        className="object-cover object-center"
       />
 
       {/* Atmospheric Overlay Scrims */}

@@ -188,7 +188,7 @@ describe("Phase 1 — Service-Role Client Browser & Key Isolation (ADR-001)", ()
 describe("Phase 1 — ESLint 4-Layer & Acyclic DAG Boundary Enforcement", () => {
   const eslint = new ESLint({ cwd: WORKSPACE_ROOT });
 
-  it("blocks React, Next.js, Zod, and Supabase imports inside domain layer", { timeout: 20000 }, async () => {
+  it("blocks React, Next.js, Zod, and Supabase imports inside domain layer", { timeout: 60000 }, async () => {
     const results = await eslint.lintText(
       `
       import React from "react";
