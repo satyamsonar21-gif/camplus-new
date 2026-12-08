@@ -141,14 +141,12 @@ export function getRoleNavItems(
           badge: notifBadge,
           badgeTone: "red",
         },
-        { href: "/student/profile", label: "Profile", icon: "profile" },
         {
-          href: "/student/knowledge-base",
-          label: "Knowledge Base",
-          icon: "knowledge-base",
+          href: "/student/profile",
+          label: "Profile & Settings",
+          icon: "profile",
         },
-        { href: "/student/faq", label: "FAQ", icon: "faq" },
-        { href: "/student/settings", label: "Settings", icon: "settings" },
+        { href: "/student/faq", label: "Help & FAQ", icon: "faq" },
       ];
     case "Faculty":
       return [
@@ -206,8 +204,11 @@ export function getRoleNavItems(
           badge: notifBadge,
           badgeTone: "red",
         },
-        { href: "/faculty/profile", label: "Profile", icon: "profile" },
-        { href: "/faculty/settings", label: "Settings", icon: "settings" },
+        {
+          href: "/faculty/profile",
+          label: "Profile & Settings",
+          icon: "profile",
+        },
       ];
     case "HOD":
       return [
@@ -264,8 +265,11 @@ export function getRoleNavItems(
           badge: notifBadge,
           badgeTone: "red",
         },
-        { href: "/hod/profile", label: "Profile", icon: "profile" },
-        { href: "/hod/settings", label: "Settings", icon: "settings" },
+        {
+          href: "/hod/profile",
+          label: "Profile & Settings",
+          icon: "profile",
+        },
       ];
     case "Director":
       return [
@@ -312,8 +316,11 @@ export function getRoleNavItems(
           badge: notifBadge,
           badgeTone: "red",
         },
-        { href: "/director/profile", label: "Profile", icon: "profile" },
-        { href: "/director/settings", label: "Settings", icon: "settings" },
+        {
+          href: "/director/profile",
+          label: "Profile & Settings",
+          icon: "profile",
+        },
       ];
     case "Institutional Management":
       return [
@@ -360,8 +367,11 @@ export function getRoleNavItems(
           badge: notifBadge,
           badgeTone: "red",
         },
-        { href: "/management/profile", label: "Profile", icon: "profile" },
-        { href: "/management/settings", label: "Settings", icon: "settings" },
+        {
+          href: "/management/profile",
+          label: "Profile & Settings",
+          icon: "profile",
+        },
       ];
   }
 }

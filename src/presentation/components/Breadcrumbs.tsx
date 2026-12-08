@@ -32,7 +32,8 @@ const SEGMENT_LABELS: Readonly<Record<string, string>> = {
   roles: "Role Provisioning",
   reports: "Aggregate Reports",
   "audit-logs": "Admin Audit Logs",
-  profile: "Account Profile",
+  profile: "Profile & Settings",
+  faq: "Help & FAQ",
   help: "Help & Support",
 };
 

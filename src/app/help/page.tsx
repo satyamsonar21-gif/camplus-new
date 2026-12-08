@@ -147,7 +147,7 @@ export default async function HelpPage() {
                   href="/profile"
                   className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-slate-800 hover:bg-slate-50"
                 >
-                  My Profile
+                  Profile &amp; Settings
                 </Link>
               </>
             ) : (

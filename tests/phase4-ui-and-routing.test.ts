@@ -30,6 +30,7 @@ import {
 import { AnalyticsDashboardPanel } from "@/modules/analytics/presentation";
 import { RoleGovernanceConsole } from "@/modules/administration/presentation";
 import { LoginForm, PendingApprovalActions, RegisterForm } from "@/modules/identity/presentation";
+import { StudentFaqClient } from "@/app/(roles)/student/faq/FaqClient";
 import HomePage from "@/app/page";
 import RegisterPage from "@/app/(auth)/register/page";
 import {
@@ -865,9 +866,18 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
         })
       )
     );
-    expect(profileHtml).toContain("My Profile");
+    expect(profileHtml).toContain("Profile &amp; Settings");
+    expect(profileHtml).toContain("Personal Display Information");
+    expect(profileHtml).toContain("Notification Delivery Preferences");
+    expect(profileHtml).toContain("Password &amp; Security Recovery");
     expect(profileHtml).toContain("Ananya Sharma");
     expect(profileHtml).toContain("STU-101");
+
+    const faqHtml = renderToStaticMarkup(React.createElement(StudentFaqClient));
+    expect(faqHtml).toContain("Help &amp; Frequently Asked Questions");
+    expect(faqHtml).toContain("Quick Guide: How to File &amp; Track a Complaint");
+    expect(faqHtml).toContain("Frequently Asked Questions");
+    expect(faqHtml).not.toContain("/student/knowledge-base");
 
     const notesHtml = renderToStaticMarkup(
       React.createElement(HandlerNotesView, {
@@ -935,8 +945,27 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
     expect(getRoleNavItems("HOD")?.some((n) => n.href === "/hod/analytics")).toBe(true);
     expect(getRoleNavItems("HOD")?.some((n) => n.href === "/hod/assign")).toBe(true);
     expect(getRoleNavItems("HOD")?.some((n) => n.href === "/hod/workload")).toBe(true);
-    expect(getRoleNavItems("Student")?.some((n) => n.href === "/student/knowledge-base")).toBe(true);
-    expect(getRoleNavItems("Student")?.some((n) => n.href === "/student/faq")).toBe(true);
+    expect(getRoleNavItems("Student")?.some((n) => n.href === "/student/knowledge-base")).toBe(false);
+    expect(
+      getRoleNavItems("Student")?.some(
+        (n) => n.href === "/student/faq" && n.label === "Help & FAQ"
+      )
+    ).toBe(true);
+    for (const [role, slug] of [
+      ["Student", "student"],
+      ["Faculty", "faculty"],
+      ["HOD", "hod"],
+      ["Director", "director"],
+      ["Institutional Management", "management"],
+    ] as const) {
+      const items = getRoleNavItems(role) ?? [];
+      expect(
+        items.some(
+          (n) => n.href === `/${slug}/profile` && n.label === "Profile & Settings"
+        )
+      ).toBe(true);
+      expect(items.some((n) => n.href.endsWith("/settings"))).toBe(false);
+    }
     expect(getRoleNavItems("Faculty")?.some((n) => n.href === "/faculty/notes")).toBe(true);
     expect(getRoleNavItems("Director")?.some((n) => n.href === "/director/departments")).toBe(true);
     expect(getRoleNavItems("Management" as CampusRole)).toBeUndefined();

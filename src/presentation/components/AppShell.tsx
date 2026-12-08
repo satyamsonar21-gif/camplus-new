@@ -65,7 +65,6 @@ function inferNavIcon(item: NavItem): PortalNavIconKey {
   if (item.href.endsWith("/audit-logs")) return "audit-logs";
   if (item.href.includes("/complaints")) return "complaints";
   if (item.href.endsWith("/profile")) return "profile";
-  if (item.href.endsWith("/settings")) return "settings";
   return "overview";
 }
 
@@ -583,11 +582,11 @@ export function AppShell({
                 ) : null}
               </button>
 
-              {/* User Avatar Badge linking directly to Role Profile */}
+              {/* User Avatar Badge linking directly to Role Profile & Settings */}
               <Link
                 href={effectiveProfileHref}
-                aria-label={`Open ${userFullName} profile`}
-                title={`${userFullName} — Profile`}
+                aria-label={`Open ${userFullName} profile and settings`}
+                title={`${userFullName} — Profile & Settings`}
                 className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-xs font-bold tracking-wider shadow-xs transition-transform hover:scale-105 ${theme.avatarClass}`}
               >
                 {initials}

@@ -51,12 +51,11 @@ export interface ProfileSettingsInitialData {
 }
 
 export interface ProfileSettingsViewProps {
-  readonly mode: "profile" | "settings";
+  readonly mode?: "profile" | "settings";
   readonly initialProfile: ProfileSettingsInitialData;
 }
 
 export function ProfileSettingsView({
-  mode,
   initialProfile,
 }: ProfileSettingsViewProps) {
   const { pushToast } = useToast();
@@ -225,22 +224,15 @@ export function ProfileSettingsView({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
-            {mode === "profile" ? "My Profile" : "Account & Notification Settings"}
+            Profile &amp; Settings
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            {mode === "profile"
-              ? "Review your verified institutional identity and update safe personal display fields."
-              : "Manage notification channels and security recovery for your Campus Plus account."}
+            Review your verified institutional identity, update personal display
+            fields, and configure notification and security settings.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href={`${homeHref}/${mode === "profile" ? "settings" : "profile"}`}
-            className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-          >
-            {mode === "profile" ? "Notification Settings" : "Back to Profile"}
-          </Link>
           <Link
             href={homeHref}
             className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold shadow-xs transition-colors ${theme.primaryButtonClass}`}
@@ -266,7 +258,7 @@ export function ProfileSettingsView({
         />
       ) : null}
 
-      {mode === "profile" ? (
+      <div className="space-y-6">
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Identity Summary Card */}
           <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs lg:col-span-5">
@@ -450,7 +442,7 @@ export function ProfileSettingsView({
             </form>
           </section>
         </div>
-      ) : (
+
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Notification Preferences */}
           <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs lg:col-span-7">
@@ -554,7 +546,7 @@ export function ProfileSettingsView({
             </div>
           </section>
         </div>
-      )}
+      </div>
     </div>
   );
 }
