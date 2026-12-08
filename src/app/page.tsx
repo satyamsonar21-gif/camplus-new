@@ -167,6 +167,12 @@ export default async function HomePage() {
               Features
             </a>
             <a
+              href="#how-it-works"
+              className="transition-colors hover:text-[#0f2d5c]"
+            >
+              How It Works
+            </a>
+            <a
               href="#campus"
               className="transition-colors hover:text-[#0f2d5c]"
             >
