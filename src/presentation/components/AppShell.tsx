@@ -382,13 +382,18 @@ export function AppShell({
     setSigningOut(true);
     setSignOutError(null);
     try {
-      const res = await fetch("/api/auth/signout", { method: "POST" });
+      const res = await fetch("/api/auth/signout", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+      });
       if (!res.ok) {
         const payload = await res.json().catch(() => null);
         throw new Error(extractSafeApiError(payload, "Sign-out failed."));
       }
       resetPostLoginReveal();
       try {
+        window.sessionStorage.removeItem("cp_just_logged_in");
         window.localStorage.setItem(
           "campus_plus_session_sync",
           String(Date.now())
@@ -396,8 +401,9 @@ export function AppShell({
       } catch {
         // Ignore storage restrictions cleanly
       }
-      router.replace("/login");
-      router.refresh();
+      // Intentional hard reload clears Next.js App Router RSC cache after session sign-out.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/");
     } catch (err) {
       setSignOutError(
         err instanceof Error ? err.message : "Unable to complete sign-out."

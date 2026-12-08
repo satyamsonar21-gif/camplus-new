@@ -29,7 +29,8 @@ import {
 } from "@/modules/complaints/presentation";
 import { AnalyticsDashboardPanel } from "@/modules/analytics/presentation";
 import { RoleGovernanceConsole } from "@/modules/administration/presentation";
-import { LoginForm, RegisterForm } from "@/modules/identity/presentation";
+import { LoginForm, PendingApprovalActions, RegisterForm } from "@/modules/identity/presentation";
+import HomePage from "@/app/page";
 import RegisterPage from "@/app/(auth)/register/page";
 import {
   ActionRequiredBanner,
@@ -1043,6 +1044,50 @@ describe("Phase 4 — Administration Taxonomy & Scoped Handler Enumeration Use C
     expect(roleConsoleHtml).toContain("Assign Role");
     expect(roleConsoleHtml).not.toContain("Set active for Prof. Meera");
     expect(roleConsoleHtml).not.toContain("Set active for Orphan Staff");
+  });
+
+  it("enforces hard-navigation logout to / on AppShell & PendingApprovalActions, hard redirect on LoginForm, and public / render when unauthenticated", async () => {
+    const landingHtml = renderToStaticMarkup(await HomePage());
+    expect(landingHtml).toContain("Your Campus.");
+    expect(landingHtml).toContain("Submit a Complaint");
+
+    const pendingActionsHtml = renderToStaticMarkup(
+      React.createElement(PendingApprovalActions)
+    );
+    expect(pendingActionsHtml).toContain("Sign out");
+    expect(pendingActionsHtml).toContain("Back to sign in");
+
+    const appShellSource = fs.readFileSync(
+      path.resolve(process.cwd(), "src/presentation/components/AppShell.tsx"),
+      "utf8"
+    );
+    expect(appShellSource).toContain('fetch("/api/auth/signout"');
+    expect(appShellSource).toContain('credentials: "include"');
+    expect(appShellSource).toContain('cache: "no-store"');
+    expect(appShellSource).toContain('sessionStorage.removeItem("cp_just_logged_in")');
+    expect(appShellSource).toContain('window.location.assign("/")');
+    expect(appShellSource).not.toContain('router.replace("/login")');
+
+    const pendingSource = fs.readFileSync(
+      path.resolve(
+        process.cwd(),
+        "src/modules/identity/presentation/PendingApprovalActions.tsx"
+      ),
+      "utf8"
+    );
+    expect(pendingSource).toContain('fetch("/api/auth/signout"');
+    expect(pendingSource).toContain('credentials: "include"');
+    expect(pendingSource).toContain('window.location.assign("/")');
+    expect(pendingSource).not.toContain('router.replace("/login")');
+
+    const loginSource = fs.readFileSync(
+      path.resolve(
+        process.cwd(),
+        "src/modules/identity/presentation/LoginForm.tsx"
+      ),
+      "utf8"
+    );
+    expect(loginSource).toContain("window.location.assign(target)");
   });
 });
 

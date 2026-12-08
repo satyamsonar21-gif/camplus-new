@@ -1,12 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertBanner, extractSafeApiError } from "@/presentation";
+import { AlertBanner, extractSafeApiError, resetPostLoginReveal } from "@/presentation";
 
 export function PendingApprovalActions() {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -14,13 +12,28 @@ export function PendingApprovalActions() {
     setBusy(true);
     setErrorMessage(null);
     try {
-      const res = await fetch("/api/auth/signout", { method: "POST" });
+      const res = await fetch("/api/auth/signout", {
+        method: "POST",
+        credentials: "include",
+        cache: "no-store",
+      });
       if (!res.ok) {
         const payload = await res.json().catch(() => null);
         throw new Error(extractSafeApiError(payload, "Sign-out failed."));
       }
-      router.replace("/login");
-      router.refresh();
+      resetPostLoginReveal();
+      try {
+        window.sessionStorage.removeItem("cp_just_logged_in");
+        window.localStorage.setItem(
+          "campus_plus_session_sync",
+          String(Date.now())
+        );
+      } catch {
+        // Ignore storage restrictions cleanly
+      }
+      // Intentional hard reload clears Next.js App Router RSC cache after session sign-out.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign("/");
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Unable to complete sign-out."

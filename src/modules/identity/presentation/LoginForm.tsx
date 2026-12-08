@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   useEffect,
   useId,
@@ -59,7 +58,6 @@ export function LoginForm({
   oauthError,
   initialRole,
 }: LoginFormProps) {
-  const router = useRouter();
   const prefersReducedMotion = useReducedMotion();
   const emailId = useId();
   const emailErrorId = useId();
@@ -227,8 +225,7 @@ export function LoginForm({
         }
       }
 
-      router.replace(target);
-      router.refresh();
+      window.location.assign(target);
     } catch {
       setErrorMessage("Network error while signing in. Please try again.");
       setSubmitting(false);

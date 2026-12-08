@@ -1140,12 +1140,28 @@ describe("Phase 3 — OAuth Callback Open-Redirect Rejection & Sign-Out", () => 
     );
   });
 
-  it("clears session on POST /api/auth/signout with Cache-Control: no-store, private", async () => {
+  it("clears session on POST /api/auth/signout with Cache-Control: no-store, private, Clear-Site-Data, and expired sb-* cookies", async () => {
     const res = await signoutRoute.POST(
-      makeReq("http://localhost:3000/api/auth/signout", { method: "POST" })
+      makeReq("http://localhost:3000/api/auth/signout", {
+        method: "POST",
+        headers: {
+          cookie:
+            "sb-fqmvtqmmbmyfraibqbmt-auth-token.0=chunk0; sb-fqmvtqmmbmyfraibqbmt-auth-token.1=chunk1; cp_theme=light",
+        },
+      })
     );
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store, private");
+    expect(res.headers.get("clear-site-data")).toBe('"cache"');
+    const setCookies =
+      typeof res.headers.getSetCookie === "function"
+        ? res.headers.getSetCookie()
+        : [res.headers.get("set-cookie") ?? ""];
+    const joinedSetCookies = setCookies.join("\n");
+    expect(joinedSetCookies).toContain("sb-fqmvtqmmbmyfraibqbmt-auth-token.0=");
+    expect(joinedSetCookies).toContain("sb-fqmvtqmmbmyfraibqbmt-auth-token.1=");
+    expect(joinedSetCookies).toContain("Max-Age=0");
+    expect(joinedSetCookies).not.toContain("cp_theme=");
   });
 });
 
