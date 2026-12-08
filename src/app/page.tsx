@@ -228,7 +228,7 @@ export default async function HomePage() {
         </div>
       </header>
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         {/* Full-Width Photo Hero */}
         <section
           id="campus"
